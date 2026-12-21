@@ -52,7 +52,7 @@ PanguText 在 Android 平台提供了两种文本格式化实现方案：一种�
 
 第一种方案为 `SpannableString`。它会直接扫描原始文本中的字符边界，识别哪些位置需要增加 CJK 间距，并在对应字符上修补 `PanguMarginSpan`，而不实际改动字符串内容或长度。最终渲染依然交由 `TextView` 层完成 (或手动使用 `TextPaint` 基于 `Spanned` 做布局样式处理)。
 
-这种方案同样支持直接处理已经应用了样式的文本 (`Spanned`)，例如通过 `Html.fromHtml` 创建的文本。你也可以参考下方的 [个性化配置](#个性化配置) 关闭此功能。
+这种方案同样支持直接处理已经应用了样式的文本 (`Spanned`)，例如通过 `Html.fromHtml` 创建的文本。你也可以参考下方的 [个性化配置](#personalized-configuration) 关闭此功能。
 
 动态应用 (注入) 功能主要使用的就是 `SpannableString` 方案。它会为 `EditText` 设置一个自定义的 `TextWatcher` 来监听输入状态，当输入状态发生变化时，从 `afterTextChanged` 中获取 `Editable` 并进行格式化。
 
@@ -250,7 +250,7 @@ textView.text = text
 - `PanguText.format(resources, textSize, text, ...)` 会直接扫描原始文本并修补 `PanguMarginSpan`，不会改动文本内容，也不会执行文本修正规则。
 - `PanguText.format(text, ...)` 会保留现有正则替换，包括文本修正规则，并返回插入了空白字符的文本结果。
 
-`injectPanguText`、`injectRealTimePanguText`、`setTextWithPangu`、`setHintWithPangu`、`PanguText.format` 方法支持 `config` 参数，你可以参考下方的 [个性化配置](#个性化配置)。
+`injectPanguText`、`injectRealTimePanguText`、`setTextWithPangu`、`setHintWithPangu`、`PanguText.format` 方法支持 `config` 参数，你可以参考下方的 [个性化配置](#personalized-configuration)。
 
 :::
 
@@ -326,7 +326,7 @@ config.cjkSpacingRatio = 7f
 
 ::: warning
 
-如果你使用了 [注入布局装载器](#注入布局装载器-layoutinflater) 的方案进行集成，请在 `PanguTextFactory2.inject(...)` 执行前配置 `PanguText.globalConfig`，否则配置将无法生效。
+如果你使用了 [注入布局装载器](#inject-to-layoutinflater) 的方案进行集成，请在 `PanguTextFactory2.inject(...)` 执行前配置 `PanguText.globalConfig`，否则配置将无法生效。
 
 :::
 
@@ -355,7 +355,7 @@ val config2 = config.copy {
 textView.injectPanguText(config = config2)
 ```
 
-如果你使用了 [注入布局装载器](#注入布局装载器-layoutinflater) 的方案进行集成，你可以在 `TextView`、`EditText` 或继承于它们的 XML 布局声明中使用以下属性来进行个性化配置。
+如果你使用了 [注入布局装载器](#inject-to-layoutinflater) 的方案进行集成，你可以在 `TextView`、`EditText` 或继承于它们的 XML 布局声明中使用以下属性来进行个性化配置。
 
 - `panguText_enabled` 对应 `PanguTextConfig.isEnabled`
 - `panguText_processedSpanned` 对应 `PanguTextConfig.isProcessedSpanned`
@@ -386,7 +386,7 @@ textView.injectPanguText(config = config2)
 
 :::
 
-在自定义 `View` 中，你可以将你的 `View` 继承于 `PanguTextView` 接口以同样实现上述功能，此功能对 [使用修补工具](#使用修补工具) 方案同样有效。
+在自定义 `View` 中，你可以将你的 `View` 继承于 `PanguTextView` 接口以同样实现上述功能，此功能对 [使用修补工具](#using-the-patching-tool) 方案同样有效。
 
 > 示例如下
 
