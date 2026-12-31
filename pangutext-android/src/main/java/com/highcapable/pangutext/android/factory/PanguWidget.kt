@@ -30,8 +30,10 @@ import androidx.core.content.withStyledAttributes
 import androidx.core.view.doOnAttach
 import com.highcapable.betterandroid.ui.extension.component.base.getBooleanOrNull
 import com.highcapable.betterandroid.ui.extension.component.base.getFloatOrNull
+import com.highcapable.betterandroid.ui.extension.component.base.getIntOrNull
 import com.highcapable.betterandroid.ui.extension.component.base.getStringOrNull
 import com.highcapable.betterandroid.ui.extension.view.getTag
+import com.highcapable.kavaref.KavaRef.Companion.asResolver
 import com.highcapable.kavaref.KavaRef.Companion.resolve
 import com.highcapable.kavaref.extension.classOf
 import com.highcapable.kavaref.extension.isNotSubclassOf
@@ -41,9 +43,9 @@ import com.highcapable.pangutext.android.PanguTextConfig
 import com.highcapable.pangutext.android.R
 import com.highcapable.pangutext.android.core.PanguTextView
 import com.highcapable.pangutext.android.extension.clearRealTimePanguText
-import com.highcapable.pangutext.android.extension.injectPanguText
 import com.highcapable.pangutext.android.extension.injectRealTimePanguText
 import com.highcapable.pangutext.android.generated.PanguTextProperties
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A widgets processor that automatically applies [PanguText] to the text content.
@@ -52,6 +54,8 @@ internal object PanguWidget {
 
     /** The text regex split symbol. */
     private const val TEXT_REGEX_SPLIT_SYMBOL = "|@|"
+
+    private val overriddenGetHintCache = ConcurrentHashMap<Class<*>, Boolean>()
 
     /**
      * Process the widget by the given name.
@@ -116,6 +120,9 @@ internal object PanguWidget {
             val isEnabled = getBooleanOrNull(R.styleable.PanguTextHelper_panguText_enabled)
             val isProcessedSpanned = getBooleanOrNull(R.styleable.PanguTextHelper_panguText_processedSpanned)
             val isAutoRemeasureText = getBooleanOrNull(R.styleable.PanguTextHelper_panguText_autoRemeasureText)
+            val injectHint = getIntOrNull(R.styleable.PanguTextHelper_panguText_injectHint)?.let {
+                PanguTextConfig.InjectHintMode.entries.getOrNull(it)
+            }
             val cjkSpacingRatio = getFloatOrNull(R.styleable.PanguTextHelper_panguText_cjkSpacingRatio)
 
             val excludePatterns = getStringOrNull(R.styleable.PanguTextHelper_panguText_excludePatterns)
@@ -126,13 +133,14 @@ internal object PanguWidget {
                 }?.toTypedArray() ?: emptyArray()
 
             if (isEnabled != null || isProcessedSpanned != null || isAutoRemeasureText != null ||
-                cjkSpacingRatio != null || excludePatterns.isNotEmpty()
+                injectHint != null || cjkSpacingRatio != null || excludePatterns.isNotEmpty()
             ) {
                 val configCopy = sConfig.copy()
 
                 configCopy.isEnabled = isEnabled ?: sConfig.isEnabled
                 configCopy.isProcessedSpanned = isProcessedSpanned ?: sConfig.isProcessedSpanned
                 configCopy.isAutoRemeasureText = isAutoRemeasureText ?: sConfig.isAutoRemeasureText
+                configCopy.injectHint = injectHint ?: sConfig.injectHint
                 configCopy.cjkSpacingRatio = cjkSpacingRatio ?: sConfig.cjkSpacingRatio
 
                 if (excludePatterns.isNotEmpty()) {
@@ -154,19 +162,36 @@ internal object PanguWidget {
             return instance
         }
 
-        when (instance.javaClass.name) {
-            // Specialize those components because loading "hint" style after [doOnAttachRepeatable] causes problems.
-            "com.google.android.material.textfield.TextInputEditText",
-            "com.google.android.material.textfield.MaterialAutoCompleteTextView" -> {
-                instance.injectPanguText(config = sConfig)
-                instance.doOnAttachRepeatable(sConfig) { it.injectRealTimePanguText(injectHint = false, sConfig) }
+        instance.doOnAttachRepeatable(sConfig) {
+            val shouldInjectHint = when (sConfig.injectHint) {
+                PanguTextConfig.InjectHintMode.AUTO -> !it.hasOverriddenGetHint()
+                PanguTextConfig.InjectHintMode.ALWAYS -> true
+                PanguTextConfig.InjectHintMode.NEVER -> false
             }
-            else -> instance.doOnAttachRepeatable(sConfig) {
-                it.injectRealTimePanguText(config = sConfig)
-            }
+            it.injectRealTimePanguText(injectHint = shouldInjectHint, config = sConfig)
         }
 
         return instance
+    }
+
+    /**
+     * Check if the [TextView] has overridden [TextView.getHint].
+     * @return [Boolean] `true` if overridden, otherwise `false`.
+     */
+    private fun TextView.hasOverriddenGetHint(): Boolean {
+        if (javaClass == classOf<TextView>()) return false
+
+        return overriddenGetHintCache.getOrPut(javaClass) {
+            val declaringClass = asResolver()
+                .optional(silent = true)
+                .firstMethodOrNull {
+                    name = "getHint"
+                    emptyParameters()
+                    superclass()
+                }?.self?.declaringClass
+
+            declaringClass != null && declaringClass != classOf<TextView>()
+        }
     }
 
     /** Copied from [View.doOnAttach]. */

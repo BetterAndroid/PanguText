@@ -7,6 +7,12 @@
         <attr name="panguText_processedSpanned" format="boolean" />
         <!-- Whether to automatically re-measure the text width after processing. -->
         <attr name="panguText_autoRemeasureText" format="boolean" />
+        <!-- The hint injection mode of [PanguText]. -->
+        <attr name="panguText_injectHint" format="enum">
+            <enum name="auto" value="0" />
+            <enum name="always" value="1" />
+            <enum name="never" value="2" />
+        </attr>
         <!-- The regular expression for text content that needs to be excluded. -->
         <attr name="panguText_excludePatterns" format="string" />
         <!-- The CJK spacing ratio. -->

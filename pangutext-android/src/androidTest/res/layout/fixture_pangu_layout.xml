@@ -60,6 +60,22 @@
         android:text="Xiaoming今年16岁"
         app:panguText_processedSpanned="false" />
 
+    <TextView
+        android:id="@+id/text_skip_hint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:hint="请输入Phone号码"
+        android:text="Xiaoming今年16岁"
+        app:panguText_injectHint="never" />
+
+    <com.google.android.material.textfield.TextInputEditText
+        android:id="@+id/text_always_hint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:hint="请输入Phone号码"
+        android:text="Xiaoming今年16岁"
+        app:panguText_injectHint="always" />
+
     <com.highcapable.pangutext.android.fixture.ConfiguredPanguTextView
         android:id="@+id/text_configured_view"
         android:layout_width="wrap_content"

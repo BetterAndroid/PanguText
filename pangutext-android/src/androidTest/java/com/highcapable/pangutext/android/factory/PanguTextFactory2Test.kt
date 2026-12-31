@@ -35,6 +35,8 @@ import android.view.View
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.android.material.textfield.TextInputLayout
+import com.highcapable.kavaref.KavaRef.Companion.asResolver
 import com.highcapable.pangutext.android.PanguText
 import com.highcapable.pangutext.android.PanguTextConfig
 import com.highcapable.pangutext.android.fixture.FixtureActivity
@@ -42,6 +44,7 @@ import com.highcapable.pangutext.android.test.R
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -75,6 +78,7 @@ class PanguTextFactory2Test {
             PanguText.globalConfig.isEnabled = savedGlobalConfig.isEnabled
             PanguText.globalConfig.isProcessedSpanned = savedGlobalConfig.isProcessedSpanned
             PanguText.globalConfig.isAutoRemeasureText = savedGlobalConfig.isAutoRemeasureText
+            PanguText.globalConfig.injectHint = savedGlobalConfig.injectHint
             PanguText.globalConfig.cjkSpacingRatio = savedGlobalConfig.cjkSpacingRatio
             PanguText.globalConfig.excludePatterns.clear()
             PanguText.globalConfig.excludePatterns.addAll(savedGlobalConfig.excludePatterns)
@@ -294,6 +298,105 @@ class PanguTextFactory2Test {
         if (!threwInflateException) fail("Expected InflateException")
     }
 
+    @Test
+    fun inflateRespectsXmlInjectHintMode() {
+        PanguText.globalConfig.isEnabled = true
+        lateinit var skipHintView: TextView
+        lateinit var alwaysHintView: TextView
+
+        instrumentation.runOnMainSync {
+            val inflater = LayoutInflater.from(activity).cloneInContext(activity)
+            PanguTextFactory2.inject(inflater)
+            val root = inflater.inflate(R.layout.fixture_pangu_layout, activity.container, true)
+            skipHintView = root.findViewById(R.id.text_skip_hint)
+            alwaysHintView = root.findViewById(R.id.text_always_hint)
+        }
+        instrumentation.waitForIdleSync()
+
+        var skipTextFormatted = false
+        var skipHintFormatted = true
+        var alwaysTextFormatted = false
+        var alwaysHintFormatted = false
+        instrumentation.runOnMainSync {
+            skipTextFormatted = skipHintView.text.hasReplacementSpan()
+            skipHintFormatted = skipHintView.hint.hasReplacementSpan()
+            alwaysTextFormatted = alwaysHintView.text.hasReplacementSpan()
+            alwaysHintFormatted = alwaysHintView.hint.hasReplacementSpan()
+        }
+
+        assertTrue(skipTextFormatted)
+        assertFalse(skipHintFormatted)
+        assertTrue(alwaysTextFormatted)
+        assertTrue(alwaysHintFormatted)
+    }
+
+    @Test
+    fun inflateSkipsHintInjectionForContainerManagedHintViews() {
+        PanguText.globalConfig.isEnabled = true
+        lateinit var childHintContainer: TextInputLayout
+        lateinit var parentHintContainer: TextInputLayout
+        lateinit var dropdownContainer: TextInputLayout
+
+        instrumentation.runOnMainSync {
+            val inflater = LayoutInflater.from(activity).cloneInContext(activity)
+            PanguTextFactory2.inject(inflater)
+            val root = inflater.inflate(R.layout.fixture_container_hint_layout, activity.container, true)
+            childHintContainer = root.findViewById(R.id.container_hint_input_child)
+            parentHintContainer = root.findViewById(R.id.container_hint_input_parent)
+            dropdownContainer = root.findViewById(R.id.container_hint_dropdown)
+        }
+        instrumentation.waitForIdleSync()
+
+        var childRawHint: CharSequence? = "non-null"
+        var parentRawHint: CharSequence? = "non-null"
+        var dropdownRawHint: CharSequence? = "non-null"
+        var childContainerHintHasSpan = true
+        var parentContainerHintHasSpan = true
+        var dropdownContainerHintHasSpan = true
+        var childTextHasSpan = false
+        var parentTextHasSpan = false
+        var dropdownTextHasSpan = false
+
+        instrumentation.runOnMainSync {
+            childRawHint = childHintContainer.rawEditTextHint()
+            parentRawHint = parentHintContainer.rawEditTextHint()
+            dropdownRawHint = dropdownContainer.rawEditTextHint()
+            childContainerHintHasSpan = childHintContainer.hint.hasReplacementSpan()
+            parentContainerHintHasSpan = parentHintContainer.hint.hasReplacementSpan()
+            dropdownContainerHintHasSpan = dropdownContainer.hint.hasReplacementSpan()
+
+            childHintContainer.editText?.setText("中文123内容")
+            parentHintContainer.editText?.setText("中文123内容")
+            dropdownContainer.editText?.setText("中文123内容")
+            childTextHasSpan = childHintContainer.editText?.text.hasReplacementSpan()
+            parentTextHasSpan = parentHintContainer.editText?.text.hasReplacementSpan()
+            dropdownTextHasSpan = dropdownContainer.editText?.text.hasReplacementSpan()
+        }
+
+        assertNull(childRawHint)
+        assertNull(parentRawHint)
+        assertNull(dropdownRawHint)
+        assertFalse(childContainerHintHasSpan)
+        assertFalse(parentContainerHintHasSpan)
+        assertFalse(dropdownContainerHintHasSpan)
+        assertTrue(childTextHasSpan)
+        assertTrue(parentTextHasSpan)
+        assertTrue(dropdownTextHasSpan)
+    }
+
+    private fun TextInputLayout.rawEditTextHint(): CharSequence? {
+        val target = editText ?: return null
+        val field = asResolver().optional(silent = true).firstFieldOrNull { name = "isProvidingHint" } ?: return null
+        val saved = field.getQuietly<Boolean>() ?: false
+
+        return try {
+            field.setQuietly(false)
+            target.hint
+        } finally {
+            field.setQuietly(saved)
+        }
+    }
+
     private fun Spanned.replacementSpanRanges() = getSpans(0, length, ReplacementSpan::class.java)
         .map { getSpanStart(it) to getSpanEnd(it) }
         .sortedBy { it.first }
@@ -307,7 +410,6 @@ class PanguTextFactory2Test {
 
     private fun CharSequence?.hasReplacementSpan(): Boolean {
         val spanned = this as? Spanned ?: return false
-
         return spanned.getSpans(0, spanned.length, ReplacementSpan::class.java).isNotEmpty()
     }
 }

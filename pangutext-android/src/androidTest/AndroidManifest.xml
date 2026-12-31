@@ -4,6 +4,6 @@
         <activity
             android:name="com.highcapable.pangutext.android.fixture.FixtureActivity"
             android:exported="true"
-            android:theme="@style/Theme.AppCompat.Light.NoActionBar" />
+            android:theme="@style/Theme.Material3.Light.NoActionBar" />
     </application>
 </manifest>

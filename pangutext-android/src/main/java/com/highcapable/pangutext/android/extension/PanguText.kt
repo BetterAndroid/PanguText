@@ -57,10 +57,11 @@ fun PanguTextConfig(copyFromGlobal: Boolean = true, body: PanguTextConfig.() -> 
 @JvmOverloads
 fun TextView.injectPanguText(injectHint: Boolean = true, config: PanguTextConfig = PanguText.globalConfig) {
     if (!config.isEnabled) return
-    
+
+    val shouldInjectHint = injectHint && config.injectHint != PanguTextConfig.InjectHintMode.NEVER
     this.delegate.withoutTextWatchers {
         setTextWithPangu(this.text, config)
-        if (injectHint) setHintWithPangu(this.hint, config)
+        if (shouldInjectHint) setHintWithPangu(this.hint, config)
     }
 }
 
@@ -92,16 +93,18 @@ fun TextView.injectRealTimePanguText(injectHint: Boolean = true, config: PanguTe
     fun attachListeners() {
         if (isObserving || !config.isEnabled) return
 
+        val shouldInjectHint = injectHint && config.injectHint != PanguTextConfig.InjectHintMode.NEVER
+
         isObserving = true
-        injectPanguText(injectHint, config)
+        injectPanguText(shouldInjectHint, config)
         addTextChangedListener(textWatcher)
 
-        if (!injectHint) return
+        if (!shouldInjectHint) return
 
         var currentHint = hint
         val listener = ViewTreeObserver.OnPreDrawListener {
             if (hint !== currentHint) {
-                if (config.isEnabled) setHintWithPangu(hint, config)
+                if (config.isEnabled && config.injectHint != PanguTextConfig.InjectHintMode.NEVER) setHintWithPangu(hint, config)
                 currentHint = hint
             }
 

@@ -19,6 +19,8 @@
  *
  * This file is created by fankes on 2026/12/31.
  */
+@file:Suppress("VariableInitializerIsRedundant")
+
 package com.highcapable.pangutext.android.extension
 
 import android.content.Intent
@@ -33,6 +35,7 @@ import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.highcapable.pangutext.android.PanguText
+import com.highcapable.pangutext.android.PanguTextConfig
 import com.highcapable.pangutext.android.fixture.FixtureActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -50,6 +53,7 @@ import org.junit.runner.RunWith
 class PanguTextTest {
 
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+
     private lateinit var activity: FixtureActivity
 
     @Before
@@ -344,6 +348,7 @@ class PanguTextTest {
     fun panguTextConfigFactoryCopiesOrIsolatesGlobalConfig() {
         val saved = PanguText.globalConfig.copy()
         try {
+            PanguText.globalConfig.injectHint = PanguTextConfig.InjectHintMode.NEVER
             PanguText.globalConfig.cjkSpacingRatio = 4.5f
             PanguText.globalConfig.excludePatterns.clear()
             PanguText.globalConfig.excludePatterns.add("SDK".toRegex())
@@ -353,16 +358,19 @@ class PanguTextTest {
             }
             val isolated = PanguTextConfig(copyFromGlobal = false) {}
 
+            assertEquals(PanguTextConfig.InjectHintMode.NEVER, copied.injectHint)
             assertEquals(4.5f, copied.cjkSpacingRatio, 0.001f)
             assertEquals(2, copied.excludePatterns.size)
             assertEquals(1, PanguText.globalConfig.excludePatterns.size)
             assertTrue(isolated.isEnabled)
+            assertEquals(PanguTextConfig.InjectHintMode.AUTO, isolated.injectHint)
             assertEquals(7f, isolated.cjkSpacingRatio, 0.001f)
             assertTrue(isolated.excludePatterns.isEmpty())
         } finally {
             PanguText.globalConfig.isEnabled = saved.isEnabled
             PanguText.globalConfig.isProcessedSpanned = saved.isProcessedSpanned
             PanguText.globalConfig.isAutoRemeasureText = saved.isAutoRemeasureText
+            PanguText.globalConfig.injectHint = saved.injectHint
             PanguText.globalConfig.cjkSpacingRatio = saved.cjkSpacingRatio
             PanguText.globalConfig.excludePatterns.clear()
             PanguText.globalConfig.excludePatterns.addAll(saved.excludePatterns)
@@ -471,9 +479,85 @@ class PanguTextTest {
         assertEquals(2, setTextCalls)
     }
 
+    @Test
+    fun injectSkipsHintWhenConfigInjectHintIsNever() {
+        val config = PanguTextConfig(copyFromGlobal = false) { injectHint = PanguTextConfig.InjectHintMode.NEVER }
+        lateinit var editText: EditText
+        var onceTextHasSpan = false
+        var onceHintHasSpan = true
+
+        instrumentation.runOnMainSync {
+            val textView = TextView(activity).apply {
+                text = "Xiaoming今年16岁"
+                hint = "请输入Phone号码"
+            }
+            textView.injectPanguText(injectHint = true, config = config)
+            onceTextHasSpan = textView.text.hasReplacementSpan()
+            onceHintHasSpan = textView.hint.hasReplacementSpan()
+
+            editText = EditText(activity).apply {
+                maxLines = 1
+                hint = "初始Hint"
+                layoutParams = ViewGroup.LayoutParams(400, 120)
+            }
+            activity.container.addView(editText)
+        }
+        instrumentation.waitForIdleSync()
+
+        instrumentation.runOnMainSync {
+            editText.injectRealTimePanguText(injectHint = true, config = config)
+        }
+        instrumentation.waitForIdleSync()
+
+        instrumentation.runOnMainSync {
+            editText.hint = "请输入Phone号码"
+            editText.setText("中文Test")
+        }
+        instrumentation.waitForIdleSync()
+
+        var realTimeTextHasSpan = false
+        var realTimeHintHasSpan = true
+        instrumentation.runOnMainSync {
+            realTimeTextHasSpan = editText.text.hasReplacementSpan()
+            realTimeHintHasSpan = editText.hint.hasReplacementSpan()
+        }
+
+        assertTrue(onceTextHasSpan)
+        assertFalse(onceHintHasSpan)
+        assertTrue(realTimeTextHasSpan)
+        assertFalse(realTimeHintHasSpan)
+    }
+
+    @Test
+    fun injectHonorsExplicitInjectHintWhenViewOverridesGetHint() {
+        val config = PanguTextConfig(copyFromGlobal = false) {}
+        var explicitEnabledHintHasSpan = false
+        var explicitDisabledRawHint: CharSequence? = "non-null"
+
+        instrumentation.runOnMainSync {
+            val enabledView = object : EditText(activity) {
+                fun rawHint(): CharSequence? = super.getHint()
+                override fun getHint(): CharSequence = super.getHint() ?: "外部ABC提示"
+            }
+            enabledView.injectPanguText(injectHint = true, config = config)
+            explicitEnabledHintHasSpan = enabledView.rawHint().hasReplacementSpan()
+
+            val disabledView = object : EditText(activity) {
+                fun rawHint(): CharSequence? = super.getHint()
+                override fun getHint(): CharSequence = "外部ABC提示"
+            }
+            activity.container.addView(disabledView)
+            disabledView.injectRealTimePanguText(injectHint = false, config = config)
+            disabledView.setText("实时ABC内容")
+            explicitDisabledRawHint = disabledView.rawHint()
+        }
+
+        assertTrue(explicitEnabledHintHasSpan)
+        assertNull(explicitDisabledRawHint)
+    }
+
     private fun CharSequence?.hasReplacementSpan(): Boolean {
         val spanned = this as? Spanned ?: return false
-
         return spanned.getSpans(0, spanned.length, ReplacementSpan::class.java).isNotEmpty()
     }
 }

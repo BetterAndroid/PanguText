@@ -24,17 +24,24 @@ package com.highcapable.pangutext.android.factory
 import android.content.Intent
 import android.text.Spanned
 import android.text.style.ReplacementSpan
+import android.view.LayoutInflater
 import android.view.View
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.android.material.textfield.TextInputLayout
+import com.highcapable.kavaref.KavaRef.Companion.asResolver
+import com.highcapable.pangutext.android.PanguTextConfig
 import com.highcapable.pangutext.android.extension.PanguTextConfig
 import com.highcapable.pangutext.android.fixture.ConfiguredPanguTextView
 import com.highcapable.pangutext.android.fixture.FixtureActivity
+import com.highcapable.pangutext.android.test.R
 import org.junit.After
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -198,9 +205,95 @@ class PanguTextPatcherTest {
         assertTrue(subsequentFormatted)
     }
 
+    @Test
+    fun patchRespectsInjectHintModes() {
+        val neverHintConfig = PanguTextConfig(copyFromGlobal = false) { injectHint = PanguTextConfig.InjectHintMode.NEVER }
+        val alwaysHintConfig = PanguTextConfig(copyFromGlobal = false) { injectHint = PanguTextConfig.InjectHintMode.ALWAYS }
+        val autoHintConfig = PanguTextConfig(copyFromGlobal = false) {}
+        lateinit var childContainer: TextInputLayout
+        lateinit var dropdownContainer: TextInputLayout
+        var plainTextFormatted = false
+        var plainHintFormatted = true
+        var customAutoRawHint: CharSequence? = "non-null"
+        var customAutoTextFormatted = false
+        var customAlwaysRawHintFormatted = false
+        var childRawHint: CharSequence? = "non-null"
+        var dropdownRawHint: CharSequence? = "non-null"
+        var childTextFormatted = false
+        var dropdownTextFormatted = false
+
+        instrumentation.runOnMainSync {
+            val plainView = TextView(activity).apply {
+                text = "Xiaoming今年16岁"
+                hint = "请输入Phone号码"
+            }
+            activity.container.addView(plainView)
+            PanguTextPatcher.patch(plainView, neverHintConfig)
+            plainTextFormatted = plainView.text.hasReplacementSpan()
+            plainHintFormatted = plainView.hint.hasReplacementSpan()
+
+            val customAutoProxied = object : EditText(activity) {
+                fun rawHint(): CharSequence? = super.getHint()
+                override fun getHint(): CharSequence = "外部ABC提示"
+            }
+            activity.container.addView(customAutoProxied)
+            PanguTextPatcher.patch(customAutoProxied, autoHintConfig)
+            customAutoProxied.setText("中文123内容")
+            customAutoRawHint = customAutoProxied.rawHint()
+            customAutoTextFormatted = customAutoProxied.text.hasReplacementSpan()
+
+            val customAlwaysProxied = object : EditText(activity) {
+                fun rawHint(): CharSequence? = super.getHint()
+                override fun getHint(): CharSequence = super.getHint() ?: "外部ABC提示"
+            }
+            activity.container.addView(customAlwaysProxied)
+            PanguTextPatcher.patch(customAlwaysProxied, alwaysHintConfig)
+            customAlwaysRawHintFormatted = customAlwaysProxied.rawHint().hasReplacementSpan()
+
+            val root = LayoutInflater.from(activity).inflate(R.layout.fixture_container_hint_layout, activity.container, true)
+            PanguTextPatcher.patch(root, autoHintConfig)
+
+            childContainer = root.findViewById(R.id.container_hint_input_child)
+            dropdownContainer = root.findViewById(R.id.container_hint_dropdown)
+            childContainer.hint = "动态ABC提示"
+            childContainer.editText?.setText("中文123内容")
+            dropdownContainer.editText?.setText("中文123内容")
+        }
+        instrumentation.waitForIdleSync()
+
+        instrumentation.runOnMainSync {
+            childRawHint = childContainer.rawEditTextHint()
+            dropdownRawHint = dropdownContainer.rawEditTextHint()
+            childTextFormatted = childContainer.editText?.text.hasReplacementSpan()
+            dropdownTextFormatted = dropdownContainer.editText?.text.hasReplacementSpan()
+        }
+
+        assertTrue(plainTextFormatted)
+        assertFalse(plainHintFormatted)
+        assertNull(customAutoRawHint)
+        assertTrue(customAutoTextFormatted)
+        assertTrue(customAlwaysRawHintFormatted)
+        assertNull(childRawHint)
+        assertNull(dropdownRawHint)
+        assertTrue(childTextFormatted)
+        assertTrue(dropdownTextFormatted)
+    }
+
+    private fun TextInputLayout.rawEditTextHint(): CharSequence? {
+        val target = editText ?: return null
+        val field = asResolver().optional(silent = true).firstFieldOrNull { name = "isProvidingHint" } ?: return null
+        val saved = field.getQuietly<Boolean>() ?: false
+
+        return try {
+            field.setQuietly(false)
+            target.hint
+        } finally {
+            field.setQuietly(saved)
+        }
+    }
+
     private fun CharSequence?.hasReplacementSpan(): Boolean {
         val spanned = this as? Spanned ?: return false
-
         return spanned.getSpans(0, spanned.length, ReplacementSpan::class.java).isNotEmpty()
     }
 }

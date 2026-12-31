@@ -24,6 +24,8 @@ package com.highcapable.pangutext.android
 import android.text.Spanned
 import android.widget.TextView
 import com.highcapable.pangutext.android.PanguTextConfig.Companion.DEFAULT_CJK_SPACING_RATIO
+import com.highcapable.pangutext.android.extension.injectPanguText
+import com.highcapable.pangutext.android.extension.injectRealTimePanguText
 import java.io.Serializable
 
 /**
@@ -38,6 +40,27 @@ class PanguTextConfig internal constructor() : Serializable {
          * This ratio is considered to be the most comfortable size for reading after a series of comparisons.
          */
         private const val DEFAULT_CJK_SPACING_RATIO = 7f
+    }
+
+    /**
+     * The hint injection mode of [PanguText].
+     */
+    enum class InjectHintMode {
+        /**
+         * Automatically detects [TextView] subclasses that override [TextView.getHint]
+         * during automatic injection and skips hint injection to avoid conflicts with container-managed hints.
+         */
+        AUTO,
+
+        /**
+         * Always injects [PanguText] into [TextView.getHint] without checking overridden [TextView.getHint].
+         */
+        ALWAYS,
+
+        /**
+         * Never injects [PanguText] into [TextView.getHint].
+         */
+        NEVER
     }
 
     /**
@@ -66,6 +89,22 @@ class PanguTextConfig internal constructor() : Serializable {
      *   To prevent unnecessary performance overhead, this feature only takes effect on [TextView] with `maxLines` set to 1 or `singleLine`.
      */
     var isAutoRemeasureText = true
+
+    /**
+     * The hint injection mode for [TextView.getHint], default is [InjectHintMode.AUTO].
+     *
+     * Controls how [PanguText] handles hint formatting during injection.
+     *
+     * - Note: Automatic detection under [InjectHintMode.AUTO] is a heuristic and only applies to automatic injection.
+     *   Subclasses that override [TextView.getHint] will skip hint formatting even when used standalone, while custom views
+     *   that measure or draw hints without overriding [TextView.getHint] cannot be detected automatically.
+     *   Explicit manual calls to [TextView.injectPanguText] or [TextView.injectRealTimePanguText] still honor their
+     *   `injectHint` parameter unless this mode is set to [InjectHintMode.NEVER].
+     * @see InjectHintMode
+     * @see TextView.injectPanguText
+     * @see TextView.injectRealTimePanguText
+     */
+    var injectHint = InjectHintMode.AUTO
 
     /**
      * The regular expression for text content that needs to be excluded.
@@ -105,6 +144,7 @@ class PanguTextConfig internal constructor() : Serializable {
         it.isEnabled = this.isEnabled
         it.isProcessedSpanned = this.isProcessedSpanned
         it.isAutoRemeasureText = this.isAutoRemeasureText
+        it.injectHint = this.injectHint
         it.excludePatterns.addAll(this.excludePatterns)
         it.cjkSpacingRatio = this.cjkSpacingRatio
         it.body()
