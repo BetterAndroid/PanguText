@@ -24,11 +24,17 @@
 package com.highcapable.pangutext.android.extension
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.text.BoringLayout
 import android.text.Editable
 import android.text.Spanned
+import android.text.TextPaint
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.method.LinkMovementMethod
 import android.text.style.ReplacementSpan
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
@@ -554,6 +560,169 @@ class PanguTextTest {
 
         assertTrue(explicitEnabledHintHasSpan)
         assertNull(explicitDisabledRawHint)
+    }
+
+    @Test
+    fun injectPanguTextSingleLineEllipsizeDoesNotRenderObjectReplacementChar() {
+        val config = PanguTextConfig(copyFromGlobal = false) {}
+        val modes = listOf(TextUtils.TruncateAt.END, TextUtils.TruncateAt.START, TextUtils.TruncateAt.MIDDLE)
+
+        modes.forEach { truncateAt ->
+            var isBoringLayout = false
+            var ellipsisCount = 0
+            var hasObjectReplacementInLayoutText = false
+            var expectedSize = -1
+            var actualSize = -2
+            var samePixels = false
+
+            instrumentation.runOnMainSync {
+                val textView = TextView(activity).apply {
+                    textSize = 18f
+                    includeFontPadding = false
+                    isSingleLine = true
+                    ellipsize = truncateAt
+                    text = "i中a很长很长很长很长很长很长很长很长i中a"
+                }
+                textView.injectPanguText(config = config)
+                measureAndLayout(textView)
+
+                val layout = textView.layout
+                isBoringLayout = layout is BoringLayout
+                ellipsisCount = layout.getEllipsisCount(0)
+                val ellipsisStart = layout.getEllipsisStart(0)
+                val ellipsisEnd = ellipsisStart + ellipsisCount
+                val layoutText = layout.text as Spanned
+                val formattedText = textView.text as Spanned
+
+                val visibleSpan = layoutText.getSpans(0, layoutText.length, ReplacementSpan::class.java).first { span ->
+                    val start = layoutText.getSpanStart(span)
+                    val end = layoutText.getSpanEnd(span)
+                    end <= ellipsisStart || start >= ellipsisEnd
+                }
+                val start = layoutText.getSpanStart(visibleSpan)
+                val end = layoutText.getSpanEnd(visibleSpan)
+                hasObjectReplacementInLayoutText = layoutText[start] == '\uFFFC'
+
+                val actualBitmap = renderSpanBitmap(visibleSpan, layoutText, start, end, textView.paint)
+                actualSize = visibleSpan.getSize(textView.paint, layoutText, start, end, null)
+                val expectedBitmap = renderSpanBitmap(visibleSpan, formattedText, start, end, textView.paint)
+                expectedSize = visibleSpan.getSize(textView.paint, formattedText, start, end, null)
+                samePixels = expectedBitmap.sameAs(actualBitmap)
+                actualBitmap.recycle()
+                expectedBitmap.recycle()
+            }
+
+            assertTrue("Expected BoringLayout for singleLine with $truncateAt", isBoringLayout)
+            assertTrue("Expected ellipsized text for $truncateAt", ellipsisCount > 0)
+            assertTrue("Expected AOSP U+FFFC buffer in BoringLayout for $truncateAt", hasObjectReplacementInLayoutText)
+            assertEquals("Expected span size to match original char for $truncateAt", expectedSize, actualSize)
+            assertTrue("Expected rendered glyph to match original char for $truncateAt", samePixels)
+        }
+    }
+
+    @Test
+    fun injectPanguTextSingleLineAllCapsEllipsizeRendersTransformedChar() {
+        val config = PanguTextConfig(copyFromGlobal = false) {}
+        var isBoringLayout = false
+        var hasObjectReplacement = false
+        var matchesUpper = false
+        var matchesLower = true
+
+        instrumentation.runOnMainSync {
+            val textView = TextView(activity).apply {
+                textSize = 18f
+                includeFontPadding = false
+                isSingleLine = true
+                isAllCaps = true
+                ellipsize = TextUtils.TruncateAt.END
+                text = "a中b很长很长很长很长很长很长很长很长"
+            }
+            textView.injectPanguText(config = config)
+            measureAndLayout(textView)
+
+            val layout = textView.layout
+            isBoringLayout = layout is BoringLayout
+            val layoutText = layout.text as Spanned
+            hasObjectReplacement = layoutText[0] == '\uFFFC'
+
+            val span = layoutText.getSpans(0, 1, ReplacementSpan::class.java).single()
+            val actualBitmap = renderSpanBitmap(span, layoutText, 0, 1, textView.paint)
+
+            val upperRef = PanguText.format(activity.resources, textView.textSize, "A中", config) as Spanned
+            val upperSpan = upperRef.getSpans(0, 1, ReplacementSpan::class.java).single()
+            val upperBitmap = renderSpanBitmap(upperSpan, upperRef, 0, 1, textView.paint)
+
+            val lowerRef = PanguText.format(activity.resources, textView.textSize, "a中", config) as Spanned
+            val lowerSpan = lowerRef.getSpans(0, 1, ReplacementSpan::class.java).single()
+            val lowerBitmap = renderSpanBitmap(lowerSpan, lowerRef, 0, 1, textView.paint)
+
+            matchesUpper = upperBitmap.sameAs(actualBitmap)
+            matchesLower = lowerBitmap.sameAs(actualBitmap)
+            actualBitmap.recycle()
+            upperBitmap.recycle()
+            lowerBitmap.recycle()
+        }
+
+        assertTrue(isBoringLayout)
+        assertTrue(hasObjectReplacement)
+        assertTrue("Expected transformed uppercase glyph to be rendered", matchesUpper)
+        assertFalse("Expected lowercase glyph not to be rendered under textAllCaps", matchesLower)
+    }
+
+    @Test
+    fun injectRealTimePanguTextSingleLineHintEllipsizeDoesNotRenderObjectReplacementChar() {
+        val config = PanguTextConfig(copyFromGlobal = false) {}
+        var singleLineHintMatchesMaxLinesHint = false
+
+        instrumentation.runOnMainSync {
+            val singleLineView = TextView(activity).apply {
+                textSize = 18f
+                includeFontPadding = false
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+                hint = "i中a很长很长很长很长很长很长很长很长"
+            }
+            val maxLinesView = TextView(activity).apply {
+                textSize = 18f
+                includeFontPadding = false
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                hint = "i中a很长很长很长很长很长很长很长很长"
+            }
+            singleLineView.injectRealTimePanguText(config = config)
+            maxLinesView.injectRealTimePanguText(config = config)
+            measureAndLayout(singleLineView)
+            measureAndLayout(maxLinesView)
+
+            val singleLineBitmap = renderViewBitmap(singleLineView)
+            val maxLinesBitmap = renderViewBitmap(maxLinesView)
+            singleLineHintMatchesMaxLinesHint = singleLineBitmap.sameAs(maxLinesBitmap)
+            singleLineBitmap.recycle()
+            maxLinesBitmap.recycle()
+        }
+
+        assertTrue("Expected singleLine hint rendering to match maxLines=1 hint without [OBJ]", singleLineHintMatchesMaxLinesHint)
+    }
+
+    private fun measureAndLayout(view: View) {
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        view.measure(widthSpec, heightSpec)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+    }
+
+    private fun renderSpanBitmap(span: ReplacementSpan, text: CharSequence, start: Int, end: Int, paint: TextPaint): Bitmap {
+        val bitmap = Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        span.draw(canvas, text, start, end, 0f, 0, 72, 100, paint)
+        return bitmap
+    }
+
+    private fun renderViewBitmap(view: View): Bitmap {
+        val bitmap = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        view.draw(canvas)
+        return bitmap
     }
 
     private fun CharSequence?.hasReplacementSpan(): Boolean {

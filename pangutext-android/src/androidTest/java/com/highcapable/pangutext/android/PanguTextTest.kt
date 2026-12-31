@@ -32,6 +32,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.TextUtils
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.ImageSpan
@@ -522,7 +523,66 @@ class PanguTextTest {
         assertEquals("访问https://example.com 和[doge]查看 ABC", result)
     }
 
+    @Test
+    fun formatSpansPreservesGlyphAndSizeWhenEllipsizedWithPreserveLength() {
+        val config = newConfig()
+        val textSize = 48f
+        val paint = createTextPaint(textSize)
+        val styled = SpannableString("i中i很长很长很长很长很长很长很长").apply {
+            setSpan(ForegroundColorSpan(Color.BLUE), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(UnderlineSpan(), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        val formatted = PanguText.format(resources, textSize, styled, config) as Spanned
+        val avail = paint.measureText("i中i很长很长")
+        val ellipsized = TextUtils.ellipsize(formatted, paint, avail, TextUtils.TruncateAt.END, true, null) as Spanned
+
+        assertEquals('\uFFFC', ellipsized[0])
+        assertEquals('\uFFFC', ellipsized[1])
+
+        listOf(0 to 1, 1 to 2).forEach { [start, end] ->
+            val span = ellipsized.getSpans(start, end, ReplacementSpan::class.java).single()
+            val expectedSize = span.getSize(paint, formatted, start, end, null)
+            val actualSize = span.getSize(paint, ellipsized, start, end, null)
+            val expectedBitmap = renderSpanBitmap(span, formatted, start, end, paint)
+            val actualBitmap = renderSpanBitmap(span, ellipsized, start, end, paint)
+            val samePixels = expectedBitmap.sameAs(actualBitmap)
+            expectedBitmap.recycle()
+            actualBitmap.recycle()
+
+            assertEquals("Expected span size at $start..$end to match original char", expectedSize, actualSize)
+            assertTrue("Expected rendered glyph at $start..$end to match original char", samePixels)
+        }
+    }
+
+    @Test
+    fun formatSpansSkipsSizeAndDrawForEllipsisFillerChar() {
+        val config = newConfig()
+        val textSize = 48f
+        val paint = createTextPaint(textSize)
+        val formatted = PanguText.format(resources, textSize, "中a", config) as Spanned
+        val span = formatted.getSpans(0, formatted.length, ReplacementSpan::class.java).single()
+        val filler = SpannableString("\uFEFF").apply {
+            setSpan(BackgroundColorSpan(Color.YELLOW), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(UnderlineSpan(), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+
+        val size = span.getSize(paint, filler, 0, 1, null)
+        val bitmap = renderSpanBitmap(span, filler, 0, 1, paint)
+        val hasInk = findTopInkY(bitmap, 0, bitmap.width) != -1
+        bitmap.recycle()
+
+        assertEquals(0, size)
+        assertTrue("Expected no pixels drawn for ellipsis filler char", !hasInk)
+    }
+
     private fun newConfig() = PanguTextConfig(copyFromGlobal = false) {}
+
+    private fun renderSpanBitmap(span: ReplacementSpan, text: CharSequence, start: Int, end: Int, paint: TextPaint): Bitmap {
+        val bitmap = Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        span.draw(canvas, text, start, end, 0f, 0, 72, 100, paint)
+        return bitmap
+    }
 
     private fun createTextPaint(textSize: Float) = TextPaint().apply {
         this.textSize = textSize

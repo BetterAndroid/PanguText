@@ -25,6 +25,7 @@ import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.text.BoringLayout
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.CharacterStyle
@@ -47,6 +48,9 @@ internal class PanguMarginSpan(@field:Px val margin: Int) : ReplacementSpan() {
     companion object {
 
         private const val DECORATION_SPACER = " "
+        private const val OBJECT_REPLACEMENT_CHAR = '\uFFFC'
+        private const val ELLIPSIS_FILLER_CHAR = '\uFEFF'
+        private const val UNSET_CHAR = '\u0000'
 
         /**
          * Create a new instance of [PanguMarginSpan].
@@ -69,20 +73,28 @@ internal class PanguMarginSpan(@field:Px val margin: Int) : ReplacementSpan() {
             round(textSize.toDp(resources) / ratio.coerceAtLeast(0.1f)).toInt().toPx(resources)
     }
 
+    private val fallbackBuffer = charArrayOf(UNSET_CHAR)
+
     override fun getContentDescription() = "PanguMarginSpan"
 
     override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
-        if (text == null || start >= end) return 0
+        if (text == null || start >= end || text.isEllipsisFiller(start, end)) return 0
 
         val workingPaint = paint.buildStyledPaint(text, start, end)
-        return ceil(workingPaint.measureText(text, start, end) + margin).toInt()
+        val textWidth = if (text.useFallbackChar(start, end)) workingPaint.measureText(fallbackBuffer, 0, 1)
+        else workingPaint.measureText(text, start, end)
+
+        return ceil(textWidth + margin).toInt()
     }
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        if (text == null || start >= end) return
+        if (text == null || start >= end || text.isEllipsisFiller(start, end)) return
 
         val workingPaint = paint.buildStyledPaint(text, start, end)
-        val textWidth = workingPaint.measureText(text, start, end)
+        val useFallback = text.useFallbackChar(start, end)
+        val textWidth = if (useFallback)
+            workingPaint.measureText(fallbackBuffer, 0, 1)
+        else workingPaint.measureText(text, start, end)
         val baselineY = (y + if (workingPaint is TextPaint) workingPaint.baselineShift else 0).toFloat()
 
         if (workingPaint is TextPaint && workingPaint.bgColor != Color.TRANSPARENT) {
@@ -92,8 +104,31 @@ internal class PanguMarginSpan(@field:Px val margin: Int) : ReplacementSpan() {
             workingPaint.color = originalColor
         }
 
-        canvas.drawText(text, start, end, x, baselineY, workingPaint)
+        if (useFallback)
+            canvas.drawText(fallbackBuffer, 0, 1, x, baselineY, workingPaint)
+        else canvas.drawText(text, start, end, x, baselineY, workingPaint)
         drawDecorationSpacer(canvas, x + textWidth, baselineY, workingPaint)
+    }
+
+    private fun CharSequence.isEllipsisFiller(start: Int, end: Int) = end - start == 1 && this[start] == ELLIPSIS_FILLER_CHAR
+
+    /**
+     * Determine whether to use [fallbackBuffer] for the current range and refresh it with the latest visible character.
+     *
+     * Truncation via [BoringLayout] overwrites [ReplacementSpan] ranges with `U+FFFC` in `MeasuredParagraph`'s buffer.
+     * @receiver [CharSequence]
+     * @param start the range start.
+     * @param end the range end.
+     * @return [Boolean]
+     */
+    private fun CharSequence.useFallbackChar(start: Int, end: Int): Boolean {
+        if (end - start != 1) return false
+
+        val current = this[start]
+        if (current == OBJECT_REPLACEMENT_CHAR) return fallbackBuffer[0] != UNSET_CHAR
+
+        if (fallbackBuffer[0] != current) fallbackBuffer[0] = current
+        return false
     }
 
     /**
