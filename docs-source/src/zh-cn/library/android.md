@@ -60,10 +60,11 @@ PanguText 在 Android 平台提供了两种文本格式化实现方案：一种�
 
 ::: warning 尚未解决的问题
 
-PanguText 可能会与 Material 组件 `TextInputEditText`、`MaterialAutoCompleteTextView` 与 `TextInputLayout` 结合时在 `setHint` 效果上产生冲突，
-因为 `TextView` 不会在测量时计算文本中的 `Span`，在单行文本中此类问题尤为明显，暂时还没有解决方案，请谨慎配合此类组件使用。
+对于由外层容器接管 Hint 显示、或在测量 Hint 时不计入 `Span` 宽度的输入组件 (例如 Material 的 `TextInputEditText`、`MaterialAutoCompleteTextView` 配合 `TextInputLayout` 使用)，给 Hint 加上 `PanguMarginSpan` 会出现提示文字重叠、边框压字等异常。
 
-受制于上述问题，通过 `View.measure` 方法计算包含了 PanguText 风格的 `TextView` 宽度时也可能会出现错误。
+自动注入时，PanguText 默认 (`InjectHintMode.AUTO`) 会跳过重写了 `getHint` 的组件，以避开这类常见冲突。但这种处理并不完美：这类组件的 Hint 会被统一跳过，而没有重写 `getHint`、自己绘制 Hint 的自定义组件也无法自动识别。遇到这类情况时，你可以在 [个性化配置](#personalized-configuration) 中调整 `injectHint` 模式 (支持 `auto`、`always`、`never`)，或在手动注入时传入 `injectHint = false`。
+
+由于 `TextView` 不会在测量时计算文本中的 `Span`，通过 `View.measure` 方法计算包含了 PanguText 风格的 `TextView` 宽度时也可能会出现错误。
 
 :::
 
@@ -313,6 +314,10 @@ config.isProcessedSpanned = true
 // 但可能会导致性能问题，你可以选择禁用此功能
 // 为了防止不必要的性能开销，此功能仅在 `maxlines` 设置为 1 或 `singleLine` 的 [TextView] 上生效
 config.isAutoRemeasureText = true
+// 设置注入时对 TextView Hint 的处理模式
+// 默认 AUTO，自动跳过可能存在冲突的组件
+// 设为 ALWAYS 可强制注入，设为 NEVER 则不处理 Hint
+config.injectHint = PanguTextConfig.InjectHintMode.AUTO
 // 设置在格式化过程中以正则形式定义需要排除的内容
 // 例如排除全部 URL
 config.excludePatterns.add("https?://\\S+".toRegex())
@@ -360,6 +365,7 @@ textView.injectPanguText(config = config2)
 - `panguText_enabled` 对应 `PanguTextConfig.isEnabled`
 - `panguText_processedSpanned` 对应 `PanguTextConfig.isProcessedSpanned`
 - `panguText_autoRemeasureText` 对应 `PanguTextConfig.isAutoRemeasureText`
+- `panguText_injectHint` 对应 `PanguTextConfig.injectHint`，枚举值，可选 `auto`、`always`、`never`
 - `panguText_excludePatterns` 对应 `PanguTextConfig.excludePatterns`，字符串数组，多个使用 `|@|` 分隔
 - `panguText_cjkSpacingRatio` 对应 `PanguTextConfig.cjkSpacingRatio`
 
@@ -374,6 +380,7 @@ textView.injectPanguText(config = config2)
     app:panguText_enabled="true"
     app:panguText_processedSpanned="true"
     app:panguText_autoRemeasureText="true"
+    app:panguText_injectHint="auto"
     app:panguText_excludePatterns="https?://\\S+;\\[.*?]|@|\\[.*?]"
     app:panguText_cjkSpacingRatio="7.0" />
 ```

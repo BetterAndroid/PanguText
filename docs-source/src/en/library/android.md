@@ -61,9 +61,14 @@ The second solution directly inserts whitespace characters through the string re
 
 ::: warning Unresolved Issues
 
-PanguText may conflict with Material components like `TextInputEditText`, `MaterialAutoCompleteTextView`, and `TextInputLayout` when using `setHint`, as `TextView` does not account for `Span` during measurement. This issue is particularly noticeable in single-line text, and there is no solution yet. Use these components cautiously.
+For input components whose `hint` is managed by an outer container or measured without accounting for `Span` widths (such as Material's `TextInputEditText` and `MaterialAutoCompleteTextView` inside `TextInputLayout`),
+applying `PanguMarginSpan` to `hint` can cause overlapping hints or borders cutting into the hint text.
 
-Due to the above issue, calculating the width of a `TextView` with PanguText style using the `View.measure` method may also result in errors.
+During automatic injection, PanguText skips components that override `getHint` by default (`InjectHintMode.AUTO`) to avoid these common conflicts.
+This has limitations: hints on those components are skipped altogether, and custom views that draw hints on their own without overriding `getHint` cannot be detected automatically.
+When needed, you can adjust `injectHint` (`auto`, `always`, `never`) in [Personalized Configuration](#personalized-configuration) or pass `injectHint = false` when injecting manually.
+
+Because `TextView` does not account for `Span` during measurement, calculating the width of a `TextView` with PanguText style using the `View.measure` method may also result in errors.
 
 :::
 
@@ -319,6 +324,10 @@ config.isProcessedSpanned = true
 // To prevent unnecessary performance overhead,
 // this feature only takes effect on [TextView] with `maxLines` set to 1 or `singleLine`.
 config.isAutoRemeasureText = true
+// Set how TextView hints are handled during injection.
+// Defaults to AUTO, which automatically skips components that may conflict.
+// Set to ALWAYS to force injection, or NEVER to skip hints.
+config.injectHint = PanguTextConfig.InjectHintMode.AUTO
 // Set patterns to exclude during formatting using regular expressions.
 // For example, exclude all URLs.
 config.excludePatterns.add("https?://\\S+".toRegex())
@@ -367,6 +376,7 @@ If you integrated using the [Inject to LayoutInflater](#inject-to-layoutinflater
 - `panguText_enabled` corresponds to `PanguTextConfig.isEnabled`
 - `panguText_processedSpanned` corresponds to `PanguTextConfig.isProcessedSpanned`
 - `panguText_autoRemeasureText` corresponds to `PanguTextConfig.isAutoRemeasureText`
+- `panguText_injectHint` corresponds to `PanguTextConfig.injectHint`, enum value, options: `auto`, `always`, `never`
 - `panguText_excludePatterns` corresponds to `PanguTextConfig.excludePatterns`, string array, multiple patterns separated by `|@|`
 - `panguText_cjkSpacingRatio` corresponds to `PanguTextConfig.cjkSpacingRatio`
 
@@ -381,6 +391,7 @@ If you integrated using the [Inject to LayoutInflater](#inject-to-layoutinflater
     app:panguText_enabled="true"
     app:panguText_processedSpanned="true"
     app:panguText_autoRemeasureText="true"
+    app:panguText_injectHint="auto"
     app:panguText_excludePatterns="https?://\\S+;\\[.*?]|@|\\[.*?]"
     app:panguText_cjkSpacingRatio="7.0" />
 ```
