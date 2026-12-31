@@ -279,27 +279,6 @@ class MyTextView(context: Context, attrs: AttributeSet? = null) : AppCompatTextV
 }
 ```
 
-::: warning
-
-After injecting PanguText into `TextView`, if you use `android:singleLine="true"` in XML layout or `TextView.setSingleLine(true)` in code along with `android:ellipsize="..."`,
-this method of setting single-line text may cause unresolvable `OBJ` characters (truncated by ellipsis) to appear when the text exceeds the screen width, because `TextView` does not account for `Span` during measurement, leading to incorrect text width calculation.
-
-The solution is to use `android:maxLines="1"` in XML layout or `TextView.setMaxLines(1)` in code instead.
-
-> The following example
-
-```xml
-<TextView
-    android:id="@+id/text"
-    android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:text="这是一段很长很长长长长长长长长长长长长还有English混入的的文本"
-    android:maxLines="1"
-    android:ellipsize="end" />
-```
-
-:::
-
 ### Personalized Configuration
 
 PanguText supports personalized configuration. You can use the global static instance `PanguText.globalConfig` to get the global configuration or configure it individually.
