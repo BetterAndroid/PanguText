@@ -25,13 +25,12 @@ package com.highcapable.pangutext.android.extension
 
 import android.text.SpannableStringBuilder
 import android.util.Log
-import com.highcapable.kavaref.KavaRef.Companion.resolve
 import com.highcapable.pangutext.android.generated.PanguTextProperties
 import java.util.regex.Matcher
 
 /**
  * The shared exclusion state for regex replacement.
- * @property ranges the excluded ranges.
+ * @param ranges the excluded ranges.
  */
 internal class ExcludedRanges private constructor(private val ranges: MutableList<IntRange>) {
 
@@ -66,7 +65,7 @@ internal class ExcludedRanges private constructor(private val ranges: MutableLis
      * @param end the range end.
      * @return [Boolean]
      */
-    fun contains(start: Int, end: Int) = ranges.any { it.first <= start + 1 && it.last + 1 >= end - 1 }
+    fun contains(start: Int, end: Int) = ranges.any { start < it.last + 1 && end > it.first }
 
     /**
      * Shift all ranges after the current replacement.
@@ -99,11 +98,32 @@ internal fun CharSequence.replaceAndPreserveSpans(regex: Regex, replacement: Str
 
     // Offset adjustment to account for changes in the text length after replacements.
     while (matcher.find()) {
+        if (replacement == "$1$2$3" && matcher.groupCount() == 3) {
+            val leadingStart = matcher.end(1) + offset
+            val leadingEnd = matcher.start(2) + offset
+            if (leadingStart < leadingEnd && !excludeState.contains(leadingStart, leadingEnd)) {
+                builder.delete(leadingStart, leadingEnd)
+                val delta = -(leadingEnd - leadingStart)
+                excludeState.shiftAfter(leadingEnd, delta)
+                offset += delta
+            }
+
+            val trailingStart = matcher.end(2) + offset
+            val trailingEnd = matcher.start(3) + offset
+            if (trailingStart < trailingEnd && !excludeState.contains(trailingStart, trailingEnd)) {
+                builder.delete(trailingStart, trailingEnd)
+                val delta = -(trailingEnd - trailingStart)
+                excludeState.shiftAfter(trailingEnd, delta)
+                offset += delta
+            }
+
+            continue
+        }
+
         val start = matcher.start() + offset
         val end = matcher.end() + offset
 
         // Skip the replacement if the matched range is excluded.
-        // The character range offset is adjusted by 1 to avoid the exclusion of the matched range.
         if (excludeState.contains(start, end)) continue
 
         // Perform the replacement.
@@ -130,53 +150,12 @@ internal fun CharSequence.replaceAndPreserveSpans(regex: Regex, replacement: Str
  * @return [String]
  */
 private fun Matcher.buildReplacementText(replacement: String): String {
-    val matcher = this
     if ('$' !in replacement) return replacement
 
-    var result = replacement
-
-    // Check for group references (like $1, $2, ...).
-    if ('$' in result)
-        result = numberGroupReferenceRegex.replace(result) { matchResult ->
-            val groupIndex = matchResult.groupValues[1].toInt()
-
-            if (groupIndex <= matcher.groupCount())
-                matcher.group(groupIndex) ?: ""
-            else ""
-        }
-
-    // Check for named groups (like ${groupName}).
-    if ($$"${" in result)
-        result = namedGroupReferenceRegex.replace(result) { matchResult ->
-            val groupName = matchResult.groupValues[1]
-            val groupIndex = matcher.getNamedGroupIndex(groupName)
-
-            if (groupIndex >= 0)
-                matcher.group(groupIndex) ?: ""
-            else ""
-        }
-
-    return result
-}
-
-/**
- * Helper method to find the group index for a named group.
- * @receiver [Matcher]
- * @param groupName the group name.
- * @return [Int]
- */
-private fun Matcher.getNamedGroupIndex(groupName: String): Int {
-    val namedGroups = matcherNamedGroupsResolver?.copy()?.of(this)?.getQuietly<Map<String, Int>>()
-    return namedGroups?.get(groupName) ?: -1
+    return numberGroupReferenceRegex.replace(replacement) { matchResult ->
+        val groupIndex = matchResult.groupValues[1].toInt()
+        if (groupIndex <= groupCount()) group(groupIndex).orEmpty() else ""
+    }
 }
 
 private val numberGroupReferenceRegex = "\\$(\\d+)".toRegex()
-private val namedGroupReferenceRegex = "\\$\\{([a-zA-Z_][a-zA-Z0-9_]*)\\}".toRegex()
-
-private val matcherNamedGroupsResolver by lazy {
-    Matcher::class.resolve()
-        .optional(silent = true)
-        .firstFieldOrNull {
-            name = "namedGroups"
-        }
-}

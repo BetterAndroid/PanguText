@@ -41,12 +41,12 @@ internal object PanguScanner {
         if (text.length <= 1 || !text.containsAnyCjkAndSpacingCandidate()) return intArrayOf()
 
         val excludedIndexes = buildExcludedIndexes(text, excludePatterns)
-        val hashRoles = buildHashRoles(text)
+        val hashRoles = buildHashRoles(text, excludedIndexes)
         val indexes = mutableListOf<Int>()
 
         (0 until text.lastIndex).forEach { index ->
             if (excludedIndexes[index] || excludedIndexes[index + 1]) return@forEach
-            if (text.shouldAddSpacingAfter(index, hashRoles)) indexes += index
+            if (text.shouldAddSpacingAfter(index, hashRoles, excludedIndexes)) indexes += index
         }
 
         return indexes.toIntArray()
@@ -77,18 +77,22 @@ internal object PanguScanner {
     /**
      * Build the hash roles for wrapped CJK tags like `中#话题#中`.
      * @param text text to scan.
+     * @param excludedIndexes the excluded character flags.
      * @return [IntArray]
      */
-    private fun buildHashRoles(text: CharSequence): IntArray {
+    private fun buildHashRoles(text: CharSequence, excludedIndexes: BooleanArray): IntArray {
         val roles = IntArray(text.length)
 
         (0 until text.lastIndex).forEach { index ->
+            if (excludedIndexes[index] || excludedIndexes[index + 1]) return@forEach
             if (!text[index].isCjk() || text[index + 1] != '#') return@forEach
 
             var current = index + 2
-            while (current < text.length && text[current].isCjk()) current++
+            while (current < text.length && !excludedIndexes[current] && text[current].isCjk()) current++
 
-            if (current <= index + 2 || current >= text.lastIndex || text[current] != '#' || !text[current + 1].isCjk()) return@forEach
+            if (current <= index + 2 || current >= text.lastIndex) return@forEach
+            if (excludedIndexes[current] || excludedIndexes[current + 1]) return@forEach
+            if (text[current] != '#' || !text[current + 1].isCjk()) return@forEach
 
             roles[index + 1] = HASH_ROLE_OPENING
             roles[current] = HASH_ROLE_CLOSING
@@ -102,9 +106,10 @@ internal object PanguScanner {
      * @receiver [CharSequence]
      * @param index the current character index.
      * @param hashRoles the hash roles.
+     * @param excludedIndexes the excluded character flags.
      * @return [Boolean]
      */
-    private fun CharSequence.shouldAddSpacingAfter(index: Int, hashRoles: IntArray): Boolean {
+    private fun CharSequence.shouldAddSpacingAfter(index: Int, hashRoles: IntArray, excludedIndexes: BooleanArray): Boolean {
         val left = this[index]
         val right = this[index + 1]
 
@@ -114,13 +119,18 @@ internal object PanguScanner {
         if (left == '\'' && right.isCjk()) return true
         if (left.isRightBracketForCjk() && right.isCjk()) return true
         if (left.isRightBracketForAnsi() && right.isAsciiLetterOrDigit()) return true
-        if (left.isAsciiLetterOrDigit() && right.isOperator() && index + 2 < length && this[index + 2].isCjk()) return true
-        if (left.isOperator() && right.isAsciiLetterOrDigit() && index > 0 && this[index - 1].isCjk()) return true
-        if (left == '#' && right.isCjk() && index > 0 && !this[index - 1].isWhitespace()) return when (hashRoles[index]) {
-            HASH_ROLE_OPENING -> false
-            HASH_ROLE_CLOSING -> true
-            else -> !this[index - 1].isCjk()
-        }
+        if (left.isAsciiLetterOrDigit() && right.isOperator() && index + 2 < length &&
+            !excludedIndexes[index + 2] && this[index + 2].isCjk()
+        ) return true
+        if (left.isOperator() && right.isAsciiLetterOrDigit() && index > 0 &&
+            !excludedIndexes[index - 1] && this[index - 1].isCjk()
+        ) return true
+        if (left == '#' && right.isCjk() && index > 0 && !excludedIndexes[index - 1] && !this[index - 1].isWhitespace())
+            return when (hashRoles[index]) {
+                HASH_ROLE_OPENING -> false
+                HASH_ROLE_CLOSING -> true
+                else -> !this[index - 1].isCjk()
+            }
         if (left.isAnsCjkChar() && right.isCjk()) return true
         if (left.isAsciiLetterOrDigit() && right.isLeftBracketForAnsi()) return true
 
@@ -129,7 +139,9 @@ internal object PanguScanner {
         if (right.isQuote()) return true
         if (right == '\'' && index + 2 < length && this[index + 2] != 's') return true
         if (right.isLeftBracketForCjk()) return true
-        if (right == '#' && index + 2 < length && !this[index + 2].isWhitespace() && hashRoles[index + 1] != HASH_ROLE_CLOSING) return true
+        if (right == '#' && index + 2 < length && !excludedIndexes[index + 2] &&
+            !this[index + 2].isWhitespace() && hashRoles[index + 1] != HASH_ROLE_CLOSING
+        ) return true
 
         return right.isCjkAnsChar()
     }

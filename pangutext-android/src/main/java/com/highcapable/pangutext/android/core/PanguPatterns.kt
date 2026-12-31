@@ -40,7 +40,7 @@ internal object PanguPatterns {
     private const val CJK = "\u2e80-\u2eff\u2f00-\u2fdf\u3040-\u309f\u30a0-\u30fa\u30fc-" +
         "\u30ff\u3100-\u312f\u3200-\u32ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
     private const val HALF_WIDTH_SPACING_CANDIDATE = "A-Za-z\\u0370-\\u03ff0-9~@\$%\\^&\\*\\-\\+\\\\=\\|" +
-        "/!;:,\\.\\?\\u00a1-\\u00ff\\u2150-\\u218f\\u2700—\\u27bf#`\"'()\\[\\]{}<>\\u05f4\\u201c\\u201d_"
+        "/!;:,\\.\\?\\u00a1-\\u00ff\\u2026\\u2150-\\u218f\\u2700-\\u27bf#`\"'()\\[\\]{}<>\\u05f4\\u201c\\u201d_"
 
     private val ANY_CJK = "[$CJK]".toRegex()
     private val ANY_HALF_WIDTH_SPACING_CANDIDATE = "[$HALF_WIDTH_SPACING_CANDIDATE]".toRegex()
@@ -51,32 +51,25 @@ internal object PanguPatterns {
     private val CJK_QUOTE = "([$CJK])([\\`\"\\u05f4])".toRegex()
 
     private val QUOTE_CJK = "([\\`\"\\u05f4])([$CJK])".toRegex()
-    private val FIX_QUOTE_ANY_QUOTE = "([`\"\\u05f4]+)[ ]*(.+?)[ ]*([`\"\\u05f4]+)".toRegex()
     private val CJK_SINGLE_QUOTE_BUT_POSSESSIVE = "([$CJK])('[^s])".toRegex()
 
     private val SINGLE_QUOTE_CJK = "(')([$CJK])".toRegex()
     private val HASH_ANS_CJK_HASH = "([$CJK])(#)([$CJK]+)(#)([$CJK])".toRegex()
 
-    private val CJK_HASH = "([$CJK])(#([^ ]))".toRegex()
-    private val HASH_CJK = "(([^ ])#)([$CJK])".toRegex()
     private val CJK_OPERATOR_ANS = "([$CJK])([\\+\\-\\*\\/=&\\|<>])([A-Za-z0-9])".toRegex()
 
     private val ANS_OPERATOR_CJK = "([A-Za-z0-9])([\\+\\-\\*\\/=&\\|<>])([$CJK])".toRegex()
-    private val FIX_SLASH_AS = "([/]) ([a-z\\-\\_\\./]+)".toRegex()
-
-    private val FIX_SLASH_AS_SLASH = "([/\\.])([A-Za-z\\-\\_\\./]+) ([/])".toRegex()
     private val CJK_LEFT_BRACKET = "([$CJK])([\\(\\[\\{<>\\u201c])".toRegex()
 
     private val RIGHT_BRACKET_CJK = "([\\)\\]\\}>\\u201d])([$CJK])".toRegex()
-    private val FIX_LEFT_BRACKET_ANY_RIGHT_BRACKET = "([\\(\\[\\{<\\u201c]+)[ ]*(.+?)[ ]*([\\)\\]\\}>\u201d]+)".toRegex()
     private val AN_LEFT_BRACKET = "([A-Za-z0-9])([\\(\\[\\{])".toRegex()
 
     private val RIGHT_BRACKET_AN = "([\\)\\]\\}])([A-Za-z0-9])".toRegex()
     private val CJK_ANS = ("([$CJK])([A-Za-z\\u0370-\\u03ff0-9@\$%\\^&\\*\\-\\+\\\\=\\|" +
-        "/\\u00a1-\\u00ff\\u2150-\\u218f\\u2700—\\u27bf])").toRegex()
+        "/\\u00a1-\\u00ff\\u2150-\\u218f\\u2700-\\u27bf])").toRegex()
 
     private val ANS_CJK = ("([A-Za-z\\u0370-\\u03ff0-9~\\\$%\\^&\\*\\-\\+\\\\=\\|" +
-        "/!;:,\\.\\?\\u00a1-\\u00ff\\u2150-\\u218f\\u2700—\\u27bf])([$CJK])").toRegex()
+        "/!;:,\\.\\?\\u00a1-\\u00ff\\u2150-\\u218f\\u2700-\\u27bf])([$CJK])").toRegex()
     private val S_A = "(%)([A-Za-z])".toRegex()
 
     /**
@@ -89,23 +82,29 @@ internal object PanguPatterns {
     fun matchAndReplace(text: CharSequence, whiteSpace: Char, vararg excludePatterns: Regex) =
         if (text.containsAnyCjkAndSpacingCandidate()) {
             val excludeState = ExcludedRanges.from(text, excludePatterns)
+            val spaceClass = whiteSpace.toSpaceCharClass()
+
             text.replaceAndPreserveSpans(DOTS_CJK, "$1$whiteSpace$2", excludeState)
                 .replaceAndPreserveSpans(FIX_CJK_COLON_ANS, "$1:$whiteSpace$2", excludeState)
                 .replaceAndPreserveSpans(CJK_QUOTE, "$1$whiteSpace$2", excludeState)
                 .replaceAndPreserveSpans(QUOTE_CJK, "$1$whiteSpace$2", excludeState)
-                .replaceAndPreserveSpans(FIX_QUOTE_ANY_QUOTE, "$1$2$3", excludeState)
+                .replaceAndPreserveSpans("([`\"\\u05f4]+)[$spaceClass]*(.+?)[$spaceClass]*([`\"\\u05f4]+)".toRegex(), "$1$2$3", excludeState)
                 .replaceAndPreserveSpans(CJK_SINGLE_QUOTE_BUT_POSSESSIVE, "$1$whiteSpace$2", excludeState)
                 .replaceAndPreserveSpans(SINGLE_QUOTE_CJK, "$1$whiteSpace$2", excludeState)
                 .replaceAndPreserveSpans(HASH_ANS_CJK_HASH, "$1$whiteSpace$2$3$4$whiteSpace$5", excludeState)
-                .replaceAndPreserveSpans(CJK_HASH, "$1$whiteSpace$2", excludeState)
-                .replaceAndPreserveSpans(HASH_CJK, "$1$whiteSpace$3", excludeState)
+                .replaceAndPreserveSpans("([$CJK])(#([^$spaceClass]))".toRegex(), "$1$whiteSpace$2", excludeState)
+                .replaceAndPreserveSpans("(([^$spaceClass])#)([$CJK])".toRegex(), "$1$whiteSpace$3", excludeState)
                 .replaceAndPreserveSpans(CJK_OPERATOR_ANS, "$1$whiteSpace$2$whiteSpace$3", excludeState)
                 .replaceAndPreserveSpans(ANS_OPERATOR_CJK, "$1$whiteSpace$2$whiteSpace$3", excludeState)
-                .replaceAndPreserveSpans(FIX_SLASH_AS, "$1$2", excludeState)
-                .replaceAndPreserveSpans(FIX_SLASH_AS_SLASH, "$1$2$3", excludeState)
+                .replaceAndPreserveSpans("([/])[$spaceClass]([a-z\\-\\_\\./]+)".toRegex(), "$1$2", excludeState)
+                .replaceAndPreserveSpans("([/\\.])([A-Za-z\\-\\_\\./]+)[$spaceClass]([/])".toRegex(), "$1$2$3", excludeState)
                 .replaceAndPreserveSpans(CJK_LEFT_BRACKET, "$1$whiteSpace$2", excludeState)
                 .replaceAndPreserveSpans(RIGHT_BRACKET_CJK, "$1$whiteSpace$2", excludeState)
-                .replaceAndPreserveSpans(FIX_LEFT_BRACKET_ANY_RIGHT_BRACKET, "$1$2$3", excludeState)
+                .replaceAndPreserveSpans(
+                    "([\\(\\[\\{<\\u201c]+)[$spaceClass]*(.+?)[$spaceClass]*([\\)\\]\\}>\\u201d]+)".toRegex(),
+                    "$1$2$3",
+                    excludeState
+                )
                 .replaceAndPreserveSpans(AN_LEFT_BRACKET, "$1$whiteSpace$2", excludeState)
                 .replaceAndPreserveSpans(RIGHT_BRACKET_AN, "$1$whiteSpace$2", excludeState)
                 .replaceAndPreserveSpans(CJK_ANS, "$1$whiteSpace$2", excludeState)
@@ -115,4 +114,10 @@ internal object PanguPatterns {
 
     private fun CharSequence.containsAnyCjkAndSpacingCandidate() =
         ANY_CJK.containsMatchIn(this) && ANY_HALF_WIDTH_SPACING_CANDIDATE.containsMatchIn(this)
+
+    private fun Char.toSpaceCharClass() = when (this) {
+        ' ' -> " "
+        '\\', ']', '^', '-', '[' -> " \\$this"
+        else -> " $this"
+    }
 }
