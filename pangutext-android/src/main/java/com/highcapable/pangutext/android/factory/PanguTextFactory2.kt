@@ -73,7 +73,8 @@ class PanguTextFactory2 private constructor(private val base: LayoutInflater.Fac
          * }
          * ```
          *
-         * Usage with [BetterAndroid](https://github.com/BetterAndroid/BetterAndroid)'s `AppBindingActivity`:
+         * Usage with [BetterAndroid](https://github.com/BetterAndroid/BetterAndroid)'s
+         * [AppBindingActivity](https://betterandroid.github.io/BetterAndroid/KDoc/ui-component/ui-component/com.highcapable.betterandroid.ui.component.activity/-app-binding-activity):
          *
          * ```kotlin
          * class MainActivity : AppBindingActivity<ActivityMainBinding>() {
