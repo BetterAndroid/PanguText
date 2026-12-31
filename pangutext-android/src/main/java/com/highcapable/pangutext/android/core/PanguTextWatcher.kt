@@ -41,22 +41,30 @@ import com.highcapable.pangutext.android.extension.injectRealTimePanguText
 class PanguTextWatcher internal constructor(private val base: TextView, private val config: PanguTextConfig) : TextWatcher {
 
     private val delegate = base.delegate
+    private var isFormatting = false
 
     /**
      * Whether to automatically re-measure the text width after processing.
      * @return [Boolean]
      */
-    private val isAutoRemeasureText 
-        get() = config.isAutoRemeasureText && base !is EditText && (base.maxLines == 1 ||
+    private val isAutoRemeasureText
+        get() = config.isEnabled && config.isAutoRemeasureText && base !is EditText && (base.maxLines == 1 ||
             AndroidVersion.require(AndroidVersion.Q, base.maxLines == 1) { base.isSingleLine })
 
     override fun afterTextChanged(editable: Editable?) {
-        editable?.let { PanguText.format(base.resources, base.textSize, it, config) }
-        if (!isAutoRemeasureText) return
+        if (isFormatting || !config.isEnabled) return
 
-        delegate.withoutTextWatchers {
-            // Reset the text to trigger remeasurement.
-            base.text = editable
+        isFormatting = true
+        try {
+            editable?.let { PanguText.format(base.resources, base.textSize, it, config) }
+            if (!isAutoRemeasureText) return
+
+            delegate.withoutTextWatchers {
+                // Reset the text to trigger remeasurement.
+                base.text = editable
+            }
+        } finally {
+            isFormatting = false
         }
     }
 

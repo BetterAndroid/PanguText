@@ -25,9 +25,8 @@
 package com.highcapable.pangutext.android.extension
 
 import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.TextView
-import androidx.core.view.doOnAttach
-import androidx.core.view.doOnDetach
 import com.highcapable.betterandroid.ui.extension.view.getTag
 import com.highcapable.pangutext.android.PanguText
 import com.highcapable.pangutext.android.PanguTextConfig
@@ -81,33 +80,67 @@ fun TextView.injectRealTimePanguText(injectHint: Boolean = true, config: PanguTe
     if (!config.isEnabled) return
 
     val observerKey = R.id.tag_inject_real_time_pangu_text
-    val isRepeated = getTag<Boolean>(observerKey) == true
 
     // It will no longer be executed if it exceeds one time.
-    if (isRepeated) return
-
-    injectPanguText(injectHint, config)
+    if (getTag<Runnable>(observerKey) != null) return
 
     val textWatcher = PanguTextWatcher(base = this, config)
+    var preDrawListener: ViewTreeObserver.OnPreDrawListener? = null
+    var observedTreeObserver: ViewTreeObserver? = null
+    var isObserving = false
 
-    setTag(observerKey, true)
-    doOnAttach {
+    fun attachListeners() {
+        if (isObserving || !config.isEnabled) return
+
+        isObserving = true
+        injectPanguText(injectHint, config)
         addTextChangedListener(textWatcher)
+
+        if (!injectHint) return
+
         var currentHint = hint
-        val hintLayoutListener = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-            val self = view as TextView
-            if (self.hint != currentHint) self.setHintWithPangu(self.hint, config)
-            currentHint = self.hint
+        val listener = ViewTreeObserver.OnPreDrawListener {
+            if (hint !== currentHint) {
+                if (config.isEnabled) setHintWithPangu(hint, config)
+                currentHint = hint
+            }
+
+            true
         }
-
-        if (injectHint) addOnLayoutChangeListener(hintLayoutListener)
-
-        doOnDetach {
-            removeTextChangedListener(textWatcher)
-            if (injectHint) removeOnLayoutChangeListener(hintLayoutListener)
-            setTag(observerKey, false)
+        val observer = viewTreeObserver
+        if (observer.isAlive) {
+            observer.addOnPreDrawListener(listener)
+            observedTreeObserver = observer
+            preDrawListener = listener
         }
     }
+
+    fun detachListeners() {
+        if (!isObserving) return
+
+        isObserving = false
+        removeTextChangedListener(textWatcher)
+        preDrawListener?.let { listener ->
+            observedTreeObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(listener)
+            viewTreeObserver.takeIf { it.isAlive }?.removeOnPreDrawListener(listener)
+        }
+        preDrawListener = null
+        observedTreeObserver = null
+    }
+
+    val attachListener = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) = attachListeners()
+        override fun onViewDetachedFromWindow(view: View) = detachListeners()
+    }
+
+    setTag(observerKey, Runnable {
+        detachListeners()
+        removeOnAttachStateChangeListener(attachListener)
+        setTag(observerKey, null)
+    })
+    addOnAttachStateChangeListener(attachListener)
+
+    if (isAttachedToWindow) attachListeners() else injectPanguText(injectHint, config)
 }
 
 /**
@@ -119,8 +152,6 @@ fun TextView.injectRealTimePanguText(injectHint: Boolean = true, config: PanguTe
  */
 @JvmOverloads
 fun TextView.setTextWithPangu(text: CharSequence?, config: PanguTextConfig = PanguText.globalConfig) {
-    if (!config.isEnabled) return
-
     this.text = text?.let {
         PanguText.format(resources, textSize, it, config)
     }
@@ -135,9 +166,16 @@ fun TextView.setTextWithPangu(text: CharSequence?, config: PanguTextConfig = Pan
  */
 @JvmOverloads
 fun TextView.setHintWithPangu(text: CharSequence?, config: PanguTextConfig = PanguText.globalConfig) {
-    if (!config.isEnabled) return
-
     this.hint = text?.let {
         PanguText.format(resources, textSize, it, config)
     }
+}
+
+/**
+ * Clear the real-time [PanguText] injection.
+ * @receiver [TextView]
+ */
+@JvmSynthetic
+internal fun TextView.clearRealTimePanguText() {
+    getTag<Runnable>(R.id.tag_inject_real_time_pangu_text)?.run()
 }

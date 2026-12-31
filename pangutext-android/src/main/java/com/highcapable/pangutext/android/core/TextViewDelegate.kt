@@ -58,18 +58,18 @@ internal class TextViewDelegate private constructor(private val instance: TextVi
      * @param action the action to execute without triggering text watchers.
      */
     inline fun withoutTextWatchers(action: () -> Unit) {
-        val currentWatchers = mutableListOf<TextWatcher>()
-        textWatchers?.also {
-            currentWatchers.addAll(it)
-            // Avoid triggering events again during processing.
-            it.clear()
+        val watchers = textWatchers
+        val currentWatchers = watchers?.toList().orEmpty()
+
+        // Avoid triggering events again during processing.
+        watchers?.clear()
+
+        try {
+            // Run action.
+            action()
+        } finally {
+            // Re-add to continue listening to text changes even if action throws.
+            if (currentWatchers.isNotEmpty()) textWatchers?.addAll(0, currentWatchers)
         }
-
-        // Run action.
-        action()
-        // Re-add to continue listening to text changes.
-        textWatchers?.addAll(currentWatchers)
-
-        currentWatchers.clear()
     }
 }
