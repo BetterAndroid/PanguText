@@ -40,6 +40,7 @@ import com.highcapable.pangutext.android.PanguText
 import com.highcapable.pangutext.android.PanguTextConfig
 import com.highcapable.pangutext.android.R
 import com.highcapable.pangutext.android.core.PanguTextView
+import com.highcapable.pangutext.android.extension.clearRealTimePanguText
 import com.highcapable.pangutext.android.extension.injectPanguText
 import com.highcapable.pangutext.android.extension.injectRealTimePanguText
 import com.highcapable.pangutext.android.generated.PanguTextProperties
@@ -76,13 +77,14 @@ internal object PanguWidget {
                 .firstConstructorOrNull { parameters(Context::class) }
 
             // Catching when the attrs value initialization failed.
-            runCatching { twoParams?.create(context, attrs) }.onFailure {
-                Log.w(PanguTextProperties.PROJECT_NAME, "Failed to create instance of $viewClass using (Context, AttributeSet).", it)
-            }.getOrNull()
-                // Try to initialize with the default constructor again, otherwise return null.
-                ?: runCatching { onceParam?.create(context) }.onFailure {
-                    Log.w(PanguTextProperties.PROJECT_NAME, "Failed to create instance of $viewClass, this process will be ignored.", it)
+            if (twoParams != null)
+                runCatching { twoParams.create(context, attrs) }.onFailure {
+                    Log.w(PanguTextProperties.PROJECT_NAME, "Failed to create instance of $viewClass using (Context, AttributeSet).", it)
                 }.getOrNull()
+            // Try to initialize with the default constructor again, otherwise return null.
+            else runCatching { onceParam?.create(context) }.onFailure {
+                Log.w(PanguTextProperties.PROJECT_NAME, "Failed to create instance of $viewClass, this process will be ignored.", it)
+            }.getOrNull()
         }
 
         // Ignore if the instance is not a [TextView].
@@ -110,8 +112,6 @@ internal object PanguWidget {
 
             instance.configurePanguText(configCopy)
             sConfig = configCopy
-
-            if (!sConfig.isEnabled) return instance
         } else instance.context.withStyledAttributes(attrs, R.styleable.PanguTextHelper) {
             val isEnabled = getBooleanOrNull(R.styleable.PanguTextHelper_panguText_enabled)
             val isProcessedSpanned = getBooleanOrNull(R.styleable.PanguTextHelper_panguText_processedSpanned)
@@ -125,11 +125,12 @@ internal object PanguWidget {
                     }.getOrNull()
                 }?.toTypedArray() ?: emptyArray()
 
-            if (isEnabled == false) return instance
-
-            if (isProcessedSpanned != null || isAutoRemeasureText != null || cjkSpacingRatio != null || excludePatterns.isNotEmpty()) {
+            if (isEnabled != null || isProcessedSpanned != null || isAutoRemeasureText != null ||
+                cjkSpacingRatio != null || excludePatterns.isNotEmpty()
+            ) {
                 val configCopy = sConfig.copy()
 
+                configCopy.isEnabled = isEnabled ?: sConfig.isEnabled
                 configCopy.isProcessedSpanned = isProcessedSpanned ?: sConfig.isProcessedSpanned
                 configCopy.isAutoRemeasureText = isAutoRemeasureText ?: sConfig.isAutoRemeasureText
                 configCopy.cjkSpacingRatio = cjkSpacingRatio ?: sConfig.cjkSpacingRatio
@@ -141,6 +142,16 @@ internal object PanguWidget {
 
                 sConfig = configCopy
             }
+        }
+
+        instance.clearRealTimePanguText()
+        if (!sConfig.isEnabled) {
+            val listenerKey = R.id.tag_pangu_text_attach_listener
+            instance.getTag<View.OnAttachStateChangeListener>(listenerKey)?.also {
+                instance.removeOnAttachStateChangeListener(it)
+                instance.setTag(listenerKey, null)
+            }
+            return instance
         }
 
         when (instance.javaClass.name) {

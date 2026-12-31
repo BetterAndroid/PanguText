@@ -36,7 +36,7 @@ import com.highcapable.pangutext.android.generated.PanguTextProperties
  * Pangu text factory 2 for [LayoutInflater.Factory2].
  * @param base the base factory.
  */
-class PanguTextFactory2 private constructor(private val base: LayoutInflater.Factory2?) : LayoutInflater.Factory2 {
+class PanguTextFactory2 private constructor(private val base: LayoutInflater.Factory?) : LayoutInflater.Factory2 {
 
     companion object {
 
@@ -103,7 +103,7 @@ class PanguTextFactory2 private constructor(private val base: LayoutInflater.Fac
          */
         @JvmStatic
         fun inject(inflater: LayoutInflater) {
-            val original = inflater.factory2
+            val original = inflater.factory2 ?: inflater.factory
             if (original is PanguTextFactory2) return run {
                 Log.w(PanguTextProperties.PROJECT_NAME, "PanguTextFactory2 was already injected.")
             }
@@ -118,10 +118,12 @@ class PanguTextFactory2 private constructor(private val base: LayoutInflater.Fac
         }
     }
 
-    override fun onCreateView(parent: View?, name: String, context: Context, attrs: AttributeSet) =
-        base?.onCreateView(parent, name, context, attrs).let {
-            PanguWidget.process(name, it, context, attrs) ?: it
-        }
+    override fun onCreateView(parent: View?, name: String, context: Context, attrs: AttributeSet) = when (base) {
+        is LayoutInflater.Factory2 -> base.onCreateView(parent, name, context, attrs)
+        else -> base?.onCreateView(name, context, attrs)
+    }.let {
+        PanguWidget.process(name, it, context, attrs) ?: it
+    }
 
     override fun onCreateView(name: String, context: Context, attrs: AttributeSet) =
         base?.onCreateView(name, context, attrs).let {
