@@ -35,6 +35,7 @@ import androidx.core.graphics.withTranslation
 import androidx.core.text.getSpans
 import com.highcapable.betterandroid.ui.extension.component.base.toDp
 import com.highcapable.betterandroid.ui.extension.component.base.toPx
+import kotlin.math.ceil
 import kotlin.math.round
 
 /**
@@ -70,12 +71,19 @@ internal class PanguMarginSpan(@field:Px val margin: Int) : ReplacementSpan() {
 
     override fun getContentDescription() = "PanguMarginSpan"
 
-    override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?) =
-        (paint.buildStyledPaint(text, start, end, includeMeasureState = true).measureText(text, start, end) + margin).toInt()
+    override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+        if (text == null || start >= end) return 0
+
+        val workingPaint = paint.buildStyledPaint(text, start, end)
+        return ceil(workingPaint.measureText(text, start, end) + margin).toInt()
+    }
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        val workingPaint = paint.buildStyledPaint(text, start, end, includeMeasureState = false)
-        val textWidth = text?.let { workingPaint.measureText(it, start, end) } ?: 0f
+        if (text == null || start >= end) return
+
+        val workingPaint = paint.buildStyledPaint(text, start, end)
+        val textWidth = workingPaint.measureText(text, start, end)
+        val baselineY = (y + if (workingPaint is TextPaint) workingPaint.baselineShift else 0).toFloat()
 
         if (workingPaint is TextPaint && workingPaint.bgColor != Color.TRANSPARENT) {
             val originalColor = workingPaint.color
@@ -84,8 +92,8 @@ internal class PanguMarginSpan(@field:Px val margin: Int) : ReplacementSpan() {
             workingPaint.color = originalColor
         }
 
-        text?.let { canvas.drawText(it, start, end, x, y.toFloat(), workingPaint) }
-        drawDecorationSpacer(canvas, x + textWidth, y.toFloat(), workingPaint)
+        canvas.drawText(text, start, end, x, baselineY, workingPaint)
+        drawDecorationSpacer(canvas, x + textWidth, baselineY, workingPaint)
     }
 
     /**
@@ -94,18 +102,16 @@ internal class PanguMarginSpan(@field:Px val margin: Int) : ReplacementSpan() {
      * @param text the current text.
      * @param start the range start.
      * @param end the range end.
-     * @param includeMeasureState whether to include measure-affecting styles.
      * @return [Paint]
      */
-    private fun Paint.buildStyledPaint(text: CharSequence?, start: Int, end: Int, includeMeasureState: Boolean): Paint {
-        val workingPaint = if (this is TextPaint) TextPaint(this) else Paint(this)
+    private fun Paint.buildStyledPaint(text: CharSequence?, start: Int, end: Int): Paint {
+        val workingPaint = if (this is TextPaint) TextPaint().apply { set(this@buildStyledPaint) } else Paint(this)
         if (text !is Spanned || workingPaint !is TextPaint) return workingPaint
 
-        text.getSpans<Any>(start, end).forEach { span ->
-            if (span === this@PanguMarginSpan || span is ReplacementSpan) return@forEach
-
-            if (includeMeasureState && span is MetricAffectingSpan) span.updateMeasureState(workingPaint)
-            if (span is CharacterStyle) span.updateDrawState(workingPaint)
+        // [MetricAffectingSpan] subclasses are already applied to the paint by [TextLine] before [ReplacementSpan] runs.
+        text.getSpans<CharacterStyle>(start, end).forEach { span ->
+            if (span is MetricAffectingSpan) return@forEach
+            span.updateDrawState(workingPaint)
         }
 
         return workingPaint

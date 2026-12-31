@@ -27,7 +27,7 @@ import android.content.res.Resources
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.Spanned
-import android.text.style.CharacterStyle
+import android.text.style.ReplacementSpan
 import android.widget.TextView
 import androidx.annotation.Px
 import com.highcapable.kavaref.extension.classOf
@@ -134,12 +134,26 @@ object PanguText {
         val spacingIndexes = PanguScanner.findSpacingIndexes(processed, *config.excludePatterns.toTypedArray())
 
         spacingIndexes.forEach { start ->
+            if (spannable.hasOtherReplacementSpan(start, start + 1)) return@forEach
+
             val span = PanguMarginSpan.create(resources, textSize, config.cjkSpacingRatio)
-            spannable.setSpan(span, start, start + 1, Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
+            spannable.setSpan(span, start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
 
         return spannable
     }
+
+    /**
+     * Check whether the given range overlaps an existing non-[PanguMarginSpan] [ReplacementSpan].
+     * @receiver [Spanned]
+     * @param start the range start.
+     * @param end the range end.
+     * @return [Boolean]
+     */
+    private fun Spanned.hasOtherReplacementSpan(start: Int, end: Int) =
+        getSpans(start, end, classOf<ReplacementSpan>()).any {
+            it !is PanguMarginSpan && getSpanStart(it) < end && getSpanEnd(it) > start
+        }
 
     /**
      * Clear the [PanguMarginSpan] from the text.
@@ -150,28 +164,9 @@ object PanguText {
      * @return [CharSequence]
      */
     private fun CharSequence.clearSpans(): CharSequence {
-        if (this !is Spannable || isBlank() || !hasSpan<PanguMarginSpan>()) return this
+        if (this !is Spannable) return this
 
-        getSpans(0, length, classOf<PanguMarginSpan>()).forEach { span ->
-            val start = getSpanStart(span)
-            val end = getSpanEnd(span)
-
-            // Clear the [PanguMarginSpan].
-            if (start < length && end > 0) removeSpan(span)
-        }
-
+        getSpans(0, length, classOf<PanguMarginSpan>()).forEach { removeSpan(it) }
         return this
-    }
-
-    /**
-     * Check if the text contains a specific span [T].
-     * @receiver [CharSequence]
-     * @return [Boolean]
-     */
-    private inline fun <reified T : CharacterStyle> CharSequence.hasSpan(): Boolean {
-        val spannable = this as? Spanned ?: return false
-        val spans = spannable.getSpans(0, spannable.length, classOf<T>())
-
-        return spans.isNotEmpty()
     }
 }
