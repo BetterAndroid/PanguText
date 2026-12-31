@@ -47,11 +47,11 @@ Instead, it leverages each platform's native handling to automatically add white
 
 > Before Applying (Top) vs. After Applying (Bottom)
 
-<img src="docs-source/src/.vuepress/public/images/demo_01.png" width="300" />
+<img src="docs-source/src/public/images/demo_01.png" width="300" />
 
 > Dynamic Application
 
-<img src="docs-source/src/.vuepress/public/images/demo_02.gif" width="480" />
+<img src="docs-source/src/public/images/demo_02.gif" width="480" />
 
 `PanguText` supports dynamic application, which means it can add whitespace gaps to each character on-the-fly as you input text.
 

@@ -13,7 +13,7 @@
 | <img src="https://github.com/BetterAndroid/.github/blob/main/img-src/logo.png?raw=true" width = "30" height = "30" alt="LOGO"/> | [BetterAndroid](https://github.com/BetterAndroid) |
 |---------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------|
 
-这个项目属于上述组织，**点击上方链接关注这个组织**，发现更多好项目。
+这个项目属于上述组织， **点击上方链接关注这个组织**，发现更多好项目。
 
 ## 项目缘由
 
@@ -39,18 +39,18 @@ CJK 排版规范，
 
 > 应用前 (上)、应用后 (下)
 
-<img src="docs-source/src/.vuepress/public/images/demo_01.png" width="300" />
+<img src="docs-source/src/public/images/demo_01.png" width="300" />
 
 > 动态应用
 
-<img src="docs-source/src/.vuepress/public/images/demo_02.gif" width="480" />
+<img src="docs-source/src/public/images/demo_02.gif" width="480" />
 
 `PanguText` 支持动态应用，它允许你在输入文本的同时动态为每个字符添加空白间距。
 
 ## 开始使用
 
 | <img src="img-src/icon.png" width = "30" height = "30" alt="LOGO"/> | [PanguText 文档](https://betterandroid.github.io/PanguText/zh-cn) |
-|---------------------------------------------------------------------|-----------------------------------------------------------------|
+|---------------------------------------------------------------------|-------------------------------------------------------------------|
 
 你可以前往文档页面查看更多详细教程和内容。
 
