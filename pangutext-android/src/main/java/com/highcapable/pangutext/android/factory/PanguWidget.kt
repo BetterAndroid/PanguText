@@ -38,6 +38,7 @@ import com.highcapable.kavaref.KavaRef.Companion.resolve
 import com.highcapable.kavaref.extension.classOf
 import com.highcapable.kavaref.extension.isNotSubclassOf
 import com.highcapable.kavaref.extension.toClassOrNull
+import com.highcapable.kavaref.resolver.ConstructorResolver
 import com.highcapable.pangutext.android.PanguText
 import com.highcapable.pangutext.android.PanguTextConfig
 import com.highcapable.pangutext.android.R
@@ -55,6 +56,7 @@ internal object PanguWidget {
     /** The text regex split symbol. */
     private const val TEXT_REGEX_SPLIT_SYMBOL = "|@|"
 
+    private val constructorCache = ConcurrentHashMap<Class<*>, Pair<ConstructorResolver<*>?, ConstructorResolver<*>?>>()
     private val overriddenGetHintCache = ConcurrentHashMap<Class<*>, Boolean>()
 
     /**
@@ -73,20 +75,26 @@ internal object PanguWidget {
             // Avoid creating unnecessary components for waste.
             if (viewClass isNotSubclassOf classOf<TextView>()) return null
 
-            val twoParams = viewClass.resolve()
-                .optional(silent = true)
-                .firstConstructorOrNull { parameters(Context::class, AttributeSet::class) }
-            val onceParam = viewClass.resolve()
-                .optional(silent = true)
-                .firstConstructorOrNull { parameters(Context::class) }
+            val [twoParams, onceParam] = constructorCache.getOrPut(viewClass) {
+                val twoParams = viewClass.resolve()
+                    .optional(silent = true)
+                    .firstConstructorOrNull { parameters(Context::class, AttributeSet::class) }
+                val onceParam = if (twoParams == null)
+                    viewClass.resolve()
+                        .optional(silent = true)
+                        .firstConstructorOrNull { parameters(Context::class) }
+                else null
+
+                twoParams to onceParam
+            }
 
             // Catching when the attrs value initialization failed.
             if (twoParams != null)
-                runCatching { twoParams.create(context, attrs) }.onFailure {
+                runCatching { twoParams.copy().create(context, attrs) }.onFailure {
                     Log.w(PanguTextProperties.PROJECT_NAME, "Failed to create instance of $viewClass using (Context, AttributeSet).", it)
                 }.getOrNull()
             // Try to initialize with the default constructor again, otherwise return null.
-            else runCatching { onceParam?.create(context) }.onFailure {
+            else runCatching { onceParam?.copy()?.create(context) }.onFailure {
                 Log.w(PanguTextProperties.PROJECT_NAME, "Failed to create instance of $viewClass, this process will be ignored.", it)
             }.getOrNull()
         }

@@ -29,7 +29,7 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import com.highcapable.betterandroid.ui.extension.view.layoutInflater
-import com.highcapable.kavaref.KavaRef.Companion.asResolver
+import com.highcapable.kavaref.KavaRef.Companion.resolve
 import com.highcapable.pangutext.android.generated.PanguTextProperties
 
 /**
@@ -111,11 +111,15 @@ class PanguTextFactory2 private constructor(private val base: LayoutInflater.Fac
 
             val replacement = PanguTextFactory2(original)
             if (original != null)
-                inflater.asResolver().optional(silent = true).firstFieldOrNull {
-                    name = "mFactory2"
-                    superclass()
-                }?.setQuietly(replacement) ?: Log.e(PanguTextProperties.PROJECT_NAME, "LayoutInflater.mFactory2 not found.")
+                mFactory2?.copy()?.of(inflater)?.setQuietly(replacement)
+                    ?: Log.e(PanguTextProperties.PROJECT_NAME, "LayoutInflater.mFactory2 not found.")
             else inflater.factory2 = replacement
+        }
+
+        private val mFactory2 by lazy {
+            LayoutInflater::class.resolve()
+                .optional(silent = true)
+                .firstFieldOrNull { name = "mFactory2" }
         }
     }
 
