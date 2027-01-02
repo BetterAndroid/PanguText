@@ -80,7 +80,7 @@ PanguText 支持直接注入 `LayoutInflater.Factory2` 或为当前 `Activity` �
 > 示例如下
 
 ```kotlin
-class MainActivity : AppCompactActivity() {
+class MainActivity : AppCompatActivity() {
 
     val binding by lazy { ActivityMainBinding.inflate(layoutInflater) }
 
@@ -108,7 +108,7 @@ class MainActivity : AppCompactActivity() {
 
 :::
 
-如果你正在使用 `BetterAndroid` 中的 [ui-compoment → AppBindingActivity](https://betterandroid.github.io/BetterAndroid/KDoc/ui-component/ui-component/com.highcapable.betterandroid.ui.component.activity/-app-binding-activity)，你需要稍微改动当前代码。
+如果你正在使用 `BetterAndroid` 中的 [ui-component → AppBindingActivity](https://betterandroid.github.io/BetterAndroid/KDoc/ui-component/ui-component/com.highcapable.betterandroid.ui.component.activity/-app-binding-activity)，你需要稍微改动当前代码。
 
 > 示例如下
 
@@ -209,7 +209,7 @@ textView.injectRealTimePanguText(injectHint = false)
 editText.injectRealTimePanguText(injectHint = false)
 ```
 
-PanguText 还对 `TextView` 的 `setText` 方法进行了扩展，你可以使用如下方式直接设置带有 `PanugText` 样式的文本。
+PanguText 还对 `TextView` 的 `setText` 方法进行了扩展，你可以使用如下方式直接设置带有 `PanguText` 样式的文本。
 
 > 示例如下
 
@@ -292,7 +292,7 @@ config.isProcessedSpanned = true
 // 目前，此功能将调用 [TextView.setText] 重新执行测量结果，
 // 该测量可以在某些动态布局 (例如 `RecyclerView`) 中每次修复文本宽度，
 // 但可能会导致性能问题，你可以选择禁用此功能
-// 为了防止不必要的性能开销，此功能仅在 `maxlines` 设置为 1 或 `singleLine` 的 [TextView] 上生效
+// 为了防止不必要的性能开销，此功能仅在 `maxLines` 设置为 1 或 `singleLine` 的 [TextView] 上生效
 config.isAutoRemeasureText = true
 // 设置注入时对 TextView Hint 的处理模式
 // 默认 AUTO，自动跳过可能存在冲突的组件

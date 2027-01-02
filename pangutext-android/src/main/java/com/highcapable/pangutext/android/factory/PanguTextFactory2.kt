@@ -46,7 +46,7 @@ class PanguTextFactory2 private constructor(private val base: LayoutInflater.Fac
          * Simple Usage:
          * 
          * ```kotlin
-         * class MainActivity : AppCompactActivity() {
+         * class MainActivity : AppCompatActivity() {
          * 
          *     val binding by lazy { ActivityMainBinding.inflate(layoutInflater) }
          * 

@@ -27,7 +27,7 @@ Currently, the known vendor solutions are as follows:
 
 - Apple platforms (iOS, iPadOS, macOS, tvOS, watchOS) text typography solutions
 - Xiaomi’s (HyperOS) text typography optimization
-- OrginOS’s font-based text typography optimization
+- OriginOS’s font-based text typography optimization
 
 However, these solutions are closed and cannot be implemented on other platforms.
 We aim to provide an open-source solution adaptable to various scenarios, featuring low intrusiveness and easy integration, allowing more developers
